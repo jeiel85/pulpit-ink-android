@@ -359,7 +359,13 @@ class AudioRecordingService : Service() {
         timerJob?.cancel()
         timerJob = null
         audioEngine.stopRecording()
-        
+        // Discarded: no job references this file, and filesDir is never auto-purged.
+        _capturedFile.value?.let { discarded ->
+            if (discarded.exists() && !discarded.delete()) {
+                Log.w(TAG, "Could not delete discarded recording ${discarded.name}")
+            }
+        }
+
         _isRecording.value = false
         _durationSec.value = 0.0
         _capturedFile.value = null
