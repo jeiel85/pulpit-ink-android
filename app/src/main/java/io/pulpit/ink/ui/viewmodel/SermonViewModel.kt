@@ -297,6 +297,16 @@ class SermonViewModel(
 
     fun startRecording(title: String = "", topic: String = "") {
         if (isRecording.value) return
+        // The permission may have been revoked since the record screen was opened (Settings,
+        // or a one-time grant expiring). Starting the microphone foreground service without
+        // it throws SecurityException on Android 14+ and crashes the app.
+        if (androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.RECORD_AUDIO
+            ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            postUiEvent(context.getString(R.string.mic_error))
+            return
+        }
         val intent = android.content.Intent(context, io.pulpit.ink.ui.audio.AudioRecordingService::class.java).apply {
             action = io.pulpit.ink.ui.audio.AudioRecordingService.ACTION_START
             putExtra(io.pulpit.ink.ui.audio.AudioRecordingService.EXTRA_TITLE, title)
@@ -448,7 +458,9 @@ class SermonViewModel(
 
     fun deleteSermon(jobId: String) {
         viewModelScope.launch {
-            repository.deleteJob(jobId)
+            // Also remove the job's audio (recordings now live in filesDir, which is never
+            // purged automatically). Only files inside app-private storage are deleted.
+            repository.deleteJob(jobId, ownedAudioRoots = listOf(context.filesDir, context.cacheDir))
             if (_activeJobId.value == jobId) {
                 _activeJobId.value = null
             }

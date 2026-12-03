@@ -11,6 +11,7 @@ import io.pulpit.ink.data.text.TranscriptCleaner
 import io.pulpit.ink.data.db.SermonDao
 import io.pulpit.ink.data.model.SermonJob
 import io.pulpit.ink.data.model.SermonSegment
+import io.pulpit.ink.data.storage.RecordingFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
@@ -32,8 +33,24 @@ class SermonRepository(private val sermonDao: SermonDao) {
 
     fun getSegmentsFlow(jobId: String): Flow<List<SermonSegment>> = sermonDao.getSegmentsByJobIdFlow(jobId)
 
-    suspend fun deleteJob(jobId: String) {
+    /**
+     * Delete a job. When [ownedAudioRoots] is given, the job's audio file is deleted too,
+     * but only if it lies inside one of those app-private directories (imported or
+     * recorded copies) — never an arbitrary path.
+     */
+    suspend fun deleteJob(jobId: String, ownedAudioRoots: List<File> = emptyList()) {
+        val audioPath = if (ownedAudioRoots.isEmpty()) null else sermonDao.getJobById(jobId)?.audioPath
         sermonDao.deleteJobById(jobId)
+        if (!audioPath.isNullOrBlank()) {
+            val audio = File(audioPath)
+            if (RecordingFiles.isInsideAny(audio, ownedAudioRoots)) {
+                withContext(Dispatchers.IO) {
+                    if (audio.exists() && !audio.delete()) {
+                        android.util.Log.w("SermonRepository", "Could not delete audio for job $jobId")
+                    }
+                }
+            }
+        }
     }
 
     suspend fun updateSegmentText(segmentId: Int, text: String) {

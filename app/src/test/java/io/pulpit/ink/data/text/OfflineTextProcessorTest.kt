@@ -2,7 +2,10 @@ package io.pulpit.ink.data.text
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
+import java.util.Locale
 
 /**
  * Rigorous JUnit validation test suite verifying natural language processing,
@@ -10,6 +13,21 @@ import org.junit.Test
  * and outline/summary generations on OfflineTextProcessor.
  */
 class OfflineTextProcessorTest {
+    // The processor picks Korean vs English output from the default locale, and these
+    // tests assert the Korean output. Pin it so they don't depend on the host locale
+    // (they passed on a ko-KR dev machine but failed on an en-US CI runner).
+    private lateinit var savedLocale: Locale
+
+    @Before
+    fun pinKoreanLocale() {
+        savedLocale = Locale.getDefault()
+        Locale.setDefault(Locale.KOREA)
+    }
+
+    @After
+    fun restoreLocale() {
+        Locale.setDefault(savedLocale)
+    }
 
     @Test
     fun testKoreanGrammarAndSpacingCorrection() {

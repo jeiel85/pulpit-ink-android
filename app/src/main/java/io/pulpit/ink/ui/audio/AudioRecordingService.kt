@@ -14,6 +14,7 @@ import io.pulpit.ink.data.db.AppDatabase
 import io.pulpit.ink.data.repository.LiveTranscriptionController
 import io.pulpit.ink.data.repository.SermonRepository
 import io.pulpit.ink.data.repository.TranscriptionRunner
+import io.pulpit.ink.data.storage.RecordingFiles
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -119,7 +120,33 @@ class AudioRecordingService : Service() {
         } else {
             Log.e(TAG, "Failed to start recording inside service")
             cleanupIncremental()
-            stopSelf()
+            abandonForegroundStart()
+        }
+    }
+
+    /**
+     * The service is launched with startForegroundService(), so it MUST call
+     * startForeground() before stopping — stopping first makes the system crash the app
+     * with "Context.startForegroundService() did not then call Service.startForeground()".
+     * Used when recording could not start (mic busy, recorder init failure).
+     */
+    private fun abandonForegroundStart() {
+        try {
+            createNotificationChannel()
+            startForegroundCompat(buildRecordingNotification(0.0))
+        } catch (e: Exception) {
+            // e.g. SecurityException on Android 14+ when RECORD_AUDIO was revoked.
+            Log.e(TAG, "startForeground failed while abandoning recording start", e)
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun startForegroundCompat(notification: Notification) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
         }
     }
 
@@ -127,12 +154,7 @@ class AudioRecordingService : Service() {
     private fun beginForegroundSession(title: String, topic: String) {
         setupMediaSession(title, topic)
         createNotificationChannel()
-        val notification = buildRecordingNotification(0.0)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        startForegroundCompat(buildRecordingNotification(0.0))
         timerJob?.cancel()
         timerJob = serviceScope.launch {
             while (isActive) {
@@ -154,7 +176,13 @@ class AudioRecordingService : Service() {
         val prefs = applicationContext.getSharedPreferences("whisper_prefs", Context.MODE_PRIVATE)
         val modelKey = prefs.getString("selected_model", "base") ?: "base"
         val finalTitle = recordTitle.ifBlank { if (isKo) "무제 설교" else "Untitled Sermon" }
-        val wav = File(cacheDir, "$tempTitle.wav")
+        // Persistent storage: if the m4a transcode fails, this WAV becomes the job's audio.
+        val wav = try {
+            File(RecordingFiles.recordingsDir(filesDir), "$tempTitle.wav")
+        } catch (e: java.io.IOException) {
+            Log.e(TAG, "Cannot prepare recordings directory", e)
+            return null
+        }
 
         val jobId = try {
             runBlocking {
@@ -331,7 +359,13 @@ class AudioRecordingService : Service() {
         timerJob?.cancel()
         timerJob = null
         audioEngine.stopRecording()
-        
+        // Discarded: no job references this file, and filesDir is never auto-purged.
+        _capturedFile.value?.let { discarded ->
+            if (discarded.exists() && !discarded.delete()) {
+                Log.w(TAG, "Could not delete discarded recording ${discarded.name}")
+            }
+        }
+
         _isRecording.value = false
         _durationSec.value = 0.0
         _capturedFile.value = null
@@ -374,7 +408,7 @@ class AudioRecordingService : Service() {
                 // Transcode the temp WAV to the compact m4a used for storage + playback.
                 if (wav != null && jobId != null) {
                     var audioPath = wav.absolutePath
-                    val m4a = File(cacheDir, "$tempTitle.m4a")
+                    val m4a = File(wav.parentFile, "$tempTitle.m4a")
                     val ok = AudioFileEncoder.encodeWavToM4a(wav, m4a)
                     if (ok) audioPath = m4a.absolutePath
                     // Set audio path + duration BEFORE the controller finalizes, since the
@@ -422,7 +456,7 @@ class AudioRecordingService : Service() {
                 controller?.awaitCompletion(5000)
                 if (jobId != null) repository.deleteJob(jobId)
                 wav?.delete()
-                File(cacheDir, "$tempTitle.m4a").delete()
+                wav?.parentFile?.let { File(it, "$tempTitle.m4a").delete() }
             } catch (e: Exception) {
                 Log.e(TAG, "Error cancelling incremental recording", e)
             } finally {
@@ -554,6 +588,24 @@ class AudioRecordingService : Service() {
     }
 
     override fun onDestroy() {
+        // If the service is torn down while still capturing (it was not stopped through
+        // ACTION_STOP / ACTION_CANCEL), release the recorder so the mic is not held by a
+        // leaked native object and reset the process-wide flag — otherwise the UI keeps
+        // showing "recording" and refuses to start a new one until the process dies.
+        if (_isRecording.value) {
+            Log.w(TAG, "Destroyed while recording; releasing recorder")
+            timerJob?.cancel()
+            if (incremental) {
+                pcmRecorder?.stop()
+                liveController?.abort()
+                cleanupIncremental()
+            } else {
+                audioEngine.stopRecording()
+            }
+            _isRecording.value = false
+            _durationSec.value = 0.0
+            _capturedFile.value = null
+        }
         serviceScope.cancel()
         releaseMediaSession()
         super.onDestroy()
