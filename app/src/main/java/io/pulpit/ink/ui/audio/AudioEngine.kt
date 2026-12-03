@@ -6,6 +6,7 @@ import android.media.MediaRecorder
 import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.*
+import io.pulpit.ink.data.storage.RecordingFiles
 import java.io.File
 import java.io.IOException
 
@@ -25,8 +26,14 @@ class AudioEngine(private val context: Context) {
      * Set up and start the audio recording
      */
     fun startRecording(fileName: String): File? {
-        val cacheDir = context.cacheDir
-        recordingFile = File(cacheDir, "$fileName.m4a")
+        // filesDir, not cacheDir: the recording is the only copy of the sermon and the
+        // system may purge cacheDir under storage pressure.
+        recordingFile = try {
+            File(RecordingFiles.recordingsDir(context.filesDir), "$fileName.m4a")
+        } catch (e: IOException) {
+            Log.e(TAG, "Cannot prepare recordings directory", e)
+            return null
+        }
 
         // Safe MediaRecorder instantiation for various Android SDK versions
         mediaRecorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -63,10 +70,7 @@ class AudioEngine(private val context: Context) {
         if (!isRecording) return 0.0
         var durationSec = 0.0
         try {
-            mediaRecorder?.apply {
-                stop()
-                release()
-            }
+            mediaRecorder?.stop()
             recordingFile?.let { file ->
                 // Calculate real duration or fall back to high-grade approximation using file size
                 durationSec = (file.length() / 12000.0).coerceAtLeast(1.0)
@@ -74,8 +78,9 @@ class AudioEngine(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "Exception during stopRecording", e)
         } finally {
-            mediaRecorder = null
-            isRecording = false
+            // release() must run even when stop() throws (e.g. stopped before any audio
+            // was written); otherwise the native recorder leaks and keeps holding the mic.
+            release()
         }
         return durationSec
     }
