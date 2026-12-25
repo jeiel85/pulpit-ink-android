@@ -78,9 +78,9 @@
     <!-- Actions Tab -->
     <string name="ai_ops_title">Sermon Operations Desk</string>
     <string name="theological_proofreading_title">Theological Context Proofreading</string>
-    <string name="theological_proofreading_desc">Runs advanced layout checkers to locate spelling anomalies, properly bold scripture quotes, and auto-correct Biblical books numbering systems.</string>
+    <string name="theological_proofreading_desc">Removes repeated filler words, fixes common spacing and spelling slips, and rewrites spoken Bible references such as “chapter 3 verse 16” in the 3:16 form.</string>
     <string name="recompile_outline_title">Recompile Sermon Outline</string>
-    <string name="recompile_outline_desc">Regenerates full-structure markdown bulletins and cue cards from the updated, edited transcription records.</string>
+    <string name="recompile_outline_desc">Rebuilds the summary and the outline from the transcript as it is now, including your edits.</string>
     <string name="exports_channels_title">Exports &amp; Sharing Channels</string>
     <string name="copy_transcript">Copy Transcript</string>
     <string name="copy_outline">Copy Outline</string>
@@ -128,6 +128,12 @@
     <string name="onboarding_model_choice_note">Prefer a lighter or more accurate model? You can switch anytime in Settings.</string>
     <string name="onboarding_start">Get started</string>
     <string name="onboarding_skip">Set up later</string>
+    <string name="mic_permission_required">Microphone permission is needed to record a sermon.</string>
+    <string name="rename_sermon">Edit title</string>
+    <string name="share_chooser_title">Share sermon notes</string>
+    <string name="share_section_summary">Summary</string>
+    <string name="share_section_outline">Outline</string>
+    <string name="share_section_transcript">Transcript</string>
     <string name="transcription_language_title">Sermon language</string>
     <string name="transcription_language_desc">The language the speech engine expects to hear. Applies to recordings transcribed from now on.</string>
     <string name="transcription_language_device">Same as the device language</string>

@@ -13,6 +13,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,8 +37,10 @@ fun RecordingScreen(
     val isRecording by viewModel.isRecording.collectAsState()
     val recordingDuration by viewModel.recordingDurationSec.collectAsState()
 
-    var sermonTitle by remember { mutableStateOf("") }
-    var sermonFocusTopic by remember { mutableStateOf("") }
+    // Saveable: what was typed must outlive rotation and the activity being recreated
+    // while a recording is running.
+    var sermonTitle by rememberSaveable { mutableStateOf("") }
+    var sermonFocusTopic by rememberSaveable { mutableStateOf("") }
     var showTranscribeConfirmDialog by remember { mutableStateOf(false) }
     var showDiscardConfirmDialog by remember { mutableStateOf(false) }
 

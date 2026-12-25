@@ -489,6 +489,12 @@ class SermonViewModel(
         }
     }
 
+    fun renameSermon(jobId: String, newTitle: String) {
+        viewModelScope.launch {
+            repository.renameJob(jobId, newTitle)
+        }
+    }
+
     fun runAutoRefCorrection(jobId: String) {
         viewModelScope.launch {
             postUiEvent(context.getString(R.string.toast_proofreading))

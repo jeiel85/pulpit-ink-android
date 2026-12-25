@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import io.pulpit.ink.R
 import io.pulpit.ink.data.model.SermonJob
 import io.pulpit.ink.data.model.SermonSegment
+import io.pulpit.ink.data.text.SermonShareText
 import io.pulpit.ink.ui.viewmodel.SermonViewModel
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -66,6 +67,7 @@ fun DetailScreen(
 
     val pagerState = rememberPagerState(pageCount = { 4 })
     val coroutineScope = rememberCoroutineScope()
+    var showRenameDialog by remember { mutableStateOf(false) }
 
     // System back should follow the same path as the toolbar back button:
     // clear the active selection, then pop one depth back to Home — never
@@ -97,6 +99,40 @@ fun DetailScreen(
     val primaryIndigo = Color(0xFFD0BCFF)
     val softSlate = Color(0xFFCAC4D0)
 
+    val jobToRename = activeJob
+    if (showRenameDialog && jobToRename != null) {
+        var newTitle by remember(jobToRename.id) { mutableStateOf(jobToRename.title) }
+        AlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text(text = stringResource(R.string.rename_sermon)) },
+            text = {
+                OutlinedTextField(
+                    value = newTitle,
+                    onValueChange = { newTitle = it },
+                    label = { Text(text = stringResource(R.string.sermon_title_label)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("rename_sermon_field")
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newTitle.isNotBlank(),
+                    onClick = {
+                        viewModel.renameSermon(jobToRename.id, newTitle)
+                        showRenameDialog = false
+                    }
+                ) {
+                    Text(text = stringResource(R.string.save_modifications))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRenameDialog = false }) {
+                    Text(text = stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         topBar = {
@@ -121,6 +157,20 @@ fun DetailScreen(
                             contentDescription = null,
                             tint = deepInk
                         )
+                    }
+                },
+                actions = {
+                    if (activeJob != null) {
+                        IconButton(
+                            onClick = { showRenameDialog = true },
+                            modifier = Modifier.testTag("rename_sermon_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Edit,
+                                contentDescription = stringResource(R.string.rename_sermon),
+                                tint = deepInk
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = parchmentBackground)
@@ -1149,24 +1199,28 @@ fun ActionsTab(
             }
         }
 
+        val shareSummaryHeading = stringResource(R.string.share_section_summary)
+        val shareOutlineHeading = stringResource(R.string.share_section_outline)
+        val shareTranscriptHeading = stringResource(R.string.share_section_transcript)
+        val shareChooserTitle = stringResource(R.string.share_chooser_title)
         Button(
             onClick = {
-                val shareText = """
-                    === sermon title: ${job.title} ===
-                    
-                    === summary ===
-                    ${job.summary}
-                    
-                    === outline ===
-                    ${job.outline}
-                """.trimIndent()
-                
+                val shareText = SermonShareText.build(
+                    title = job.title,
+                    summary = job.summary,
+                    outline = job.outline,
+                    transcriptParagraphs = segments.map { it.text },
+                    summaryHeading = shareSummaryHeading,
+                    outlineHeading = shareOutlineHeading,
+                    transcriptHeading = shareTranscriptHeading
+                )
+
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
                     putExtra(Intent.EXTRA_SUBJECT, job.title)
                     putExtra(Intent.EXTRA_TEXT, shareText)
                 }
-                context.startActivity(Intent.createChooser(shareIntent, "Share Sermon Draft via..."))
+                context.startActivity(Intent.createChooser(shareIntent, shareChooserTitle))
             },
             modifier = Modifier.fillMaxWidth().testTag("share_sermon_button"),
             colors = ButtonDefaults.buttonColors(containerColor = primaryIndigoColor(), contentColor = Color(0xFF381E72)),

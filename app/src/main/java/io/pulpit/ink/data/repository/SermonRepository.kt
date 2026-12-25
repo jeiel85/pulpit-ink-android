@@ -96,6 +96,26 @@ class SermonRepository(private val sermonDao: SermonDao) {
         }
     }
 
+    /**
+     * Change a sermon's title. The generated outline and summary quote the title, so
+     * those quotes are kept in step. Returns false for a blank title or unknown job.
+     */
+    suspend fun renameJob(jobId: String, newTitle: String): Boolean {
+        val title = newTitle.trim()
+        if (title.isEmpty()) return false
+        val job = sermonDao.getJobById(jobId) ?: return false
+        if (job.title == title) return true
+        val oldHeading = "# ${job.title}\n"
+        val outline = job.outline?.let {
+            if (it.startsWith(oldHeading)) "# $title\n" + it.removePrefix(oldHeading) else it
+        }
+        val summary = job.summary
+            ?.replace("「${job.title}」", "「$title」")
+            ?.replace("\"${job.title}\"", "\"$title\"")
+        sermonDao.updateJob(job.copy(title = title, outline = outline, summary = summary))
+        return true
+    }
+
     suspend fun createNewJob(title: String, audioPath: String, durationSec: Double): String {
         val jobId = UUID.randomUUID().toString()
         val job = SermonJob(
