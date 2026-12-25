@@ -1,8 +1,8 @@
-Fixes for transcripts being altered by auto-correction, and transcription now keeps going when you leave the app.
+Fixes for auto-correction altering transcripts, and transcription now continues when you leave the app.
 
 • Fixed auto-correction rewriting correct Korean phrases into wrong ones.
-• Transcript blocks show the time they were actually spoken (sermons transcribed from now on).
+• Transcript blocks show the time they were actually spoken (new transcriptions).
 • Transcription continues, with a notification, while you use other apps.
-• Choose the sermon language: device language, Korean, English, or automatic.
-• Topic words and names entered before recording are passed to speech recognition as a hint.
-• Sermon titles can be edited, and shared text is laid out as summary, outline and transcript.
+• Choose the sermon language: device, Korean, English, or automatic.
+• Topic words entered before recording are passed to speech recognition as a hint.
+• Sermon titles can be edited.
