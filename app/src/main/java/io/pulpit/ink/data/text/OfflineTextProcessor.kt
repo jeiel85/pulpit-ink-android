@@ -16,6 +16,7 @@ import java.util.regex.Pattern
  */
 object OfflineTextProcessor {
     private const val TAG = "OfflineTextProcessor"
+    private const val MAX_SHORT_SUMMARY_CHARS = 400
 
     // Standard Korean Bible Books mapping: Full Name -> Preferred Abbreviation
     private val bibleBooks = mapOf(
@@ -38,10 +39,33 @@ object OfflineTextProcessor {
 
     private val abbToFull = bibleBooks.entries.associate { it.value to it.key }
 
-    // Combined Regex for Bible verses: (Fullname|Abbreviation) space? chapter (장|:) space? verse (- verse)?
-    private val biblePattern = Pattern.compile(
-        "(?:창세기|출애굽기|레위기|민수기|신명기|여호수아|사사기|룻기|사무엘상|사무엘하|열왕기상|열왕기하|역대상|역대하|에스라|느헤미야|에스더|욥기|시편|잠언|전도서|아가|이사야|예레미야|예레미야애가|에스겔|다니엘|호세아|요엘|아모스|오바디야|요나|미가|나훔|하박국|스바냐|학개|스가랴|말라기|마태복음|마가복음|누가복음|요한복음|사도행전|로마서|고린도전서|고린도후서|갈라디아서|에베소서|빌립보서|골로새서|데살로니가전서|데살로니가후서|디모데전서|디모데후서|디도서|빌레몬서|히브리서|야고보서|베드로전서|베드로후서|요한일서|요한이서|요한삼서|유다서|요한계시록|계시록|창|출|레|민|신|여|삿|룻|삼상|삼하|왕상|왕하|대상|대하|스|느|에|욥|시|잠|전|아|사|렘|애|겔|단|호|욜|암|옵|욘|미|나|합|습|학|슥|말|마|막|누|요|행|롬|고전|고후|갈|엡|빌|골|살전|살후|딤전|딤후|딛|몬|히|약|벧전|벧후|요일|요이|요삼|유|계)\\s*(\\d+)\\s*(?:장|:)\\s*(\\d+)(?:\\s*[-~]\\s*(\\d+))?",
-        Pattern.CASE_INSENSITIVE
+    // Spoken short forms that are not in the canonical table.
+    private val bookAliases = mapOf("계시록" to "요한계시록")
+
+    // Longest name first, so "예레미야애가" is never read as "예레미야" and "요일" never as "요".
+    private val fullBookNames = (bibleBooks.keys + bookAliases.keys).sortedByDescending { it.length }
+    private val abbreviations = abbToFull.keys.sortedByDescending { it.length }
+
+    // chapter (장|:) verse, an optional attached "절", an optional "-verse" range.
+    // "절" is only consumed when glued to the number, so "3:16 절대" keeps its word.
+    private const val REFERENCE_TAIL =
+        "\\s*(\\d{1,3})\\s*(?:장|:)\\s*(\\d{1,3})(?:절)?(?:\\s*[-~]\\s*(\\d{1,3})(?:절)?)?"
+
+    // A book name must not continue a Korean word: "오전 10:30" is not 전도서 and
+    // "나아가 2:1" is not 아가.
+    private const val NOT_INSIDE_WORD = "(?<![가-힣])"
+
+    // Used to rewrite the transcript in place. Full names only — one-syllable
+    // abbreviations (전, 약, 시, 나 …) are ordinary words too, and a wrong guess here
+    // would change what the preacher said.
+    private val fullNamePattern = Pattern.compile(
+        NOT_INSIDE_WORD + "(" + fullBookNames.joinToString("|") + ")" + REFERENCE_TAIL
+    )
+
+    // Used to list references. Abbreviations are accepted here because a wrong guess
+    // only adds an entry to the list; the transcript itself is left alone.
+    private val anyBookPattern = Pattern.compile(
+        NOT_INSIDE_WORD + "(" + (fullBookNames + abbreviations).joinToString("|") + ")" + REFERENCE_TAIL
     )
 
     // Predefined theological proper nouns for extraction
@@ -51,30 +75,39 @@ object OfflineTextProcessor {
         "사도", "선지자", "제자", "베들레헴", "이스라엘", "가나안", "성전", "율법", "계명", "부활", "영생", "보혈", "임마누엘"
     )
 
-    // Korean grammar correction patterns and replacements
+    // Korean spacing/spelling corrections. Every rule here must be safe on text it was
+    // not written for: a transcript is a record of what was said, so a rule that can
+    // rewrite a correct sentence does more harm than the typo it fixes. Rules only
+    // insert a missing space or fix a spelling that is wrong in every context.
     private val correctionRules = listOf(
         // Space correction around auxiliary verbs & adjectives
         Regex("([가-힣]+[을ㄹ할될갈볼올줄알먹을])\\s*(수)\\s*(있다|없다|있고|있으며|없고|없으며|있습니다|없습니다|있죠|없죠)") to "$1 수 $3",
         // '것' + adjective (space needed)
         Regex("([가-힣]+[할ㄹ될갈볼올은는던])\\s*(것)\\s*(같다|같습니다)") to "$1 것 $3",
-        // '것' + particle (no space needed)
-        Regex("([가-힣]+[할ㄹ될갈볼올은는던])\\s*(것)\\s*(이다|입니다|이라|은|이|을|으로|에|과|와)") to "$1 것$3",
-        // '때문' + particle (no space needed)
-        Regex("([가-힣]+(?:기|은|는|던)?)\\s*(때문)\\s*(에|이다|입니다|이라|의)") to "$1 때문$3",
-        
+        // '것' glued to the word before it: 하는것은 -> 하는 것은. An existing space after
+        // '것' is never removed — "받은 것 이상으로" and "좋은 것 은혜" are separate words.
+        Regex("([가-힣]+[할될갈볼올은는던])것(이다|입니다|이라|은|이|을|으로|에|과|와)") to "$1 것$2",
+        // '것 입니다' / '것 이다' at the end of a word: the copula attaches.
+        Regex("([가-힣]+[할될갈볼올은는던]\\s*것)\\s+(입니다|이다)(?![가-힣])") to "$1$2",
+        // '때문' glued to the word before it: 죄때문에 -> 죄 때문에
+        Regex("([가-힣])\\s*때문(에|이다|입니다|이라|의)") to "$1 때문$2",
+        // '때문 에' / '때문 입니다' at the end of a word: the particle attaches.
+        Regex("때문\\s+(에|입니다|이다)(?![가-힣])") to "때문$1",
+
         // Negation "안" (부사) vs "않" (보조용언) correction
         Regex("안되고|안돼고") to "안 되고",
         Regex("안된다|안돼다") to "안 된다",
-        Regex("안된다면|안돼다면") to "안 된다면",
         Regex("안되면|안돼면") to "안 되면",
         Regex("안됬|안돼었|안됫") to "안 됐",
-        Regex("안됐다|안돼었다|안됫다") to "안 됐다",
         Regex("않되고|않돼고") to "안 되고",
         Regex("않된다|않돼다") to "안 된다",
-        Regex("않되") to "안 돼",
+        Regex("않되") to "안 되", // 않되는 -> 안 되는
         Regex("안돼") to "안 돼",
         Regex("않하고") to "안 하고",
-        Regex("([가-힣]+지)\\s*안([가-힣]+)") to "$1 않$2", // e.g., 하지 안는다 -> 하지 않는다
+        // "하지 안는다" -> "하지 않는다". Only after a verb ending (-하지/-되지/-시지) and
+        // only before an ending of 않다. "안" after any other word ending in 지 is the
+        // noun 안(inside) or another word: 아버지 안에서, 메시지 안에, 지금까지 안전하게.
+        Regex("([하되시]지)\\s*안(는|았|습니다|겠|으면|으니|으시|으셨|으며|으려)") to "$1 않$2",
 
         // Common spelling fixes
         Regex("어떻해") to "어떡해",
@@ -82,10 +115,10 @@ object OfflineTextProcessor {
         Regex("바래요") to "바라요",
         Regex("하므로써") to "함으로써",
         Regex("되물림") to "대물림",
-        Regex("구절판") to "구절", // Contextual fix if whisper hallucinates
 
-        // Punctuation trailing spaces normalization
-        Regex("([.?!,])([^\\s\\d])") to "$1 $2"
+        // A missing space after punctuation between two Korean words: 주님,감사 -> 주님, 감사.
+        // Limited to Hangul on both sides so "...", closing quotes, "3.16" and "a.m." survive.
+        Regex("([가-힣])([.?!,])([가-힣])") to "$1$2 $3"
     )
 
     // Korean common stopwords for TF keyword extractor
@@ -110,12 +143,12 @@ object OfflineTextProcessor {
             corrected = corrected.replace(pattern, replacement)
         }
 
-        // Apply Bible verse formatting normalization in-place
-        val matcher = biblePattern.matcher(corrected)
+        // Normalize spoken references in place ("요한복음 3장 16절" -> "요한복음 3:16").
+        // Full book names only; see fullNamePattern.
+        val matcher = fullNamePattern.matcher(corrected)
         val sb = StringBuffer()
         while (matcher.find()) {
-            val cleanBook = cleanBibleBookFromMatcher(matcher)
-            matcher.appendReplacement(sb, cleanBook)
+            matcher.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(formatReference(matcher)))
         }
         matcher.appendTail(sb)
         corrected = sb.toString()
@@ -129,47 +162,35 @@ object OfflineTextProcessor {
     fun extractBibleReferences(transcript: String): String {
         if (transcript.isBlank()) return ""
         val refs = mutableSetOf<String>()
-        val matcher = biblePattern.matcher(transcript)
+        val matcher = anyBookPattern.matcher(transcript)
 
         while (matcher.find()) {
-            refs.add(cleanBibleBookFromMatcher(matcher))
+            refs.add(formatReference(matcher))
         }
 
         return refs.joinToString(", ")
     }
 
     /**
-     * Standardizes a parsed Bible book and chapter/verse string into canonical form.
+     * Canonical form of one match of [fullNamePattern] / [anyBookPattern]:
+     * "<full book name> <chapter>:<verse>[-<verse>]".
      */
-    private fun cleanBibleBookFromMatcher(matcher: java.util.regex.Matcher): String {
-        val matchedBook = matcher.group(0) ?: ""
-        val chapter = matcher.group(1) ?: ""
-        val startVerse = matcher.group(2) ?: ""
-        val endVerse = matcher.group(3)
+    private fun formatReference(matcher: java.util.regex.Matcher): String {
+        val matchedBook = matcher.group(1) ?: ""
+        val chapter = matcher.group(2) ?: ""
+        val startVerse = matcher.group(3) ?: ""
+        val endVerse = matcher.group(4)
 
-        // Find which bible book was matched by finding prefix or exact match
-        var matchedCanonicalBook = ""
-        for (book in bibleBooks.keys) {
-            if (matchedBook.startsWith(book)) {
-                matchedCanonicalBook = book
-                break
-            }
-        }
-        if (matchedCanonicalBook.isEmpty()) {
-            for ((full, abb) in bibleBooks) {
-                if (matchedBook.startsWith(abb)) {
-                    matchedCanonicalBook = full
-                    break
-                }
-            }
+        // Exact lookup: the pattern already captured the whole book token.
+        val book = when {
+            bibleBooks.containsKey(matchedBook) -> matchedBook
+            else -> bookAliases[matchedBook] ?: abbToFull[matchedBook] ?: matchedBook
         }
 
-        if (matchedCanonicalBook.isEmpty()) matchedCanonicalBook = matchedBook.split(" ", ":", "장").firstOrNull() ?: matchedBook
-
-        return if (endVerse != null && endVerse.isNotBlank()) {
-            "$matchedCanonicalBook $chapter:$startVerse-$endVerse"
+        return if (!endVerse.isNullOrBlank()) {
+            "$book $chapter:$startVerse-$endVerse"
         } else {
-            "$matchedCanonicalBook $chapter:$startVerse"
+            "$book $chapter:$startVerse"
         }
     }
 
@@ -221,7 +242,14 @@ object OfflineTextProcessor {
             .filter { it.isNotBlank() }
 
         if (sentences.size <= 4) {
-            return sentences.joinToString(" ")
+            // A transcript without sentence punctuation is one long "sentence"; do not
+            // hand the whole sermon back as its own summary.
+            val joined = sentences.joinToString(" ")
+            return if (joined.length > MAX_SHORT_SUMMARY_CHARS) {
+                joined.take(MAX_SHORT_SUMMARY_CHARS).trimEnd() + "…"
+            } else {
+                joined
+            }
         }
 
         // Homiletical Summary Rule:
@@ -283,13 +311,15 @@ object OfflineTextProcessor {
         val introductionText = sentences.take(2).joinToString(" ")
         val conclusionText = sentences.takeLast(2).joinToString(" ")
 
+        // Everything below is lifted from the transcript. Nothing is added that the
+        // preacher did not say — no stock commentary, no invented action points.
         return buildString {
             // Title
             append("# ").append(title).append("\n\n")
 
             // Key Scripture Block
             if (bibleRefs.isNotBlank()) {
-                append("> **오늘의 성경 본문**\n")
+                append(if (isKo) "> **오늘의 성경 본문**\n" else "> **Scripture**\n")
                 bibleRefs.split(",").forEach { ref ->
                     append("> - ").append(ref.trim()).append("\n")
                 }
@@ -297,40 +327,34 @@ object OfflineTextProcessor {
             }
 
             // Introduction
-            append("## 1. 설교 도입 (Introduction)\n")
-            append("- **메시지 화두**: ").append(introductionText).append("\n")
-            append("- 본 설교는 삶 속에서 맞닥뜨리는 영적 본질과 강단 선포를 깊이 있게 연결합니다.\n\n")
+            append(if (isKo) "## 1. 설교 도입 (Introduction)\n" else "## 1. Introduction\n")
+            append(if (isKo) "- **메시지 화두**: " else "- **Opening**: ").append(introductionText).append("\n\n")
 
             // Body
-            append("## 2. 설교 본론 (Sermon Body)\n")
+            append(if (isKo) "## 2. 설교 본론 (Sermon Body)\n" else "## 2. Sermon Body\n")
             if (paragraphs.size >= 2) {
                 paragraphs.forEachIndexed { index, para ->
                     val cleanPara = para.replace("\n", " ").trim()
                     val coreSentence = cleanPara.split(Regex("(?<=[.?!])\\s+")).firstOrNull() ?: cleanPara.take(60)
-                    append("- **대지 ").append(index + 1).append("**: ").append(coreSentence).append("\n")
-                    if (cleanPara.length > coreSentence.length) {
-                        append("  - *강해 및 묵상*: ").append(cleanPara.substring(coreSentence.length).take(100).trim()).append("...\n")
+                    append(if (isKo) "- **대지 " else "- **Point ").append(index + 1).append("**: ").append(coreSentence).append("\n")
+                    val rest = cleanPara.substring(coreSentence.length).trim()
+                    if (rest.isNotEmpty()) {
+                        append(if (isKo) "  - *이어지는 내용*: " else "  - *Continues*: ")
+                        append(rest.take(100).trim())
+                        if (rest.length > 100) append("…")
+                        append("\n")
                     }
                 }
             } else {
-                append("- **대지 1 (핵심 메시지)**: ").append(sentences.getOrNull(sentences.size / 2) ?: "믿음의 전진과 영적 성장").append("\n")
-                append("  - 본문의 영적인 교훈을 마음에 새기고 묵상합니다.\n")
+                sentences.getOrNull(sentences.size / 2)?.let { middle ->
+                    append(if (isKo) "- **대지 1 (핵심 메시지)**: " else "- **Point 1**: ").append(middle).append("\n")
+                }
             }
             append("\n")
 
             // Conclusion
-            append("## 3. 결론 및 적용 (Conclusion & Application)\n")
-            append("- **결어 및 교훈**: ").append(conclusionText).append("\n")
-            
-            // Generate deterministic action points based on context
-            append("- **구체적 실천 과제**:\n")
-            if (isKo) {
-                append("  1. 선포된 말씀 속 성경 구절을 깊이 묵상하고 하루 3번 기도하기\n")
-                append("  2. 공동체 및 이웃 속에서 사랑과 감사를 말과 행동으로 표현하기\n")
-            } else {
-                append("  1. Meditate deeply on the scripture verses proclaimed and pray daily.\n")
-                append("  2. Express love and gratitude through concrete actions within your community.\n")
-            }
+            append(if (isKo) "## 3. 결론 및 적용 (Conclusion & Application)\n" else "## 3. Conclusion\n")
+            append(if (isKo) "- **결어 및 교훈**: " else "- **Closing**: ").append(conclusionText).append("\n")
         }
     }
 }

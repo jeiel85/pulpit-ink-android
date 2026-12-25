@@ -138,4 +138,126 @@ class OfflineTextProcessorTest {
         assertTrue("본론 대지 생성 오류", outline.contains("## 2. 설교 본론 (Sermon Body)"))
         assertTrue("결론 및 적용 섹션 생성 오류", outline.contains("## 3. 결론 및 적용 (Conclusion & Application)"))
     }
+
+    // ---- Regression tests: the corrector must never rewrite a correct sentence ----
+
+    private fun assertUntouched(sentence: String) {
+        assertEquals(sentence, OfflineTextProcessor.correctTranscript(sentence))
+    }
+
+    @Test
+    fun negationRuleLeavesNounsEndingInJiAlone() {
+        // "<...지> 안<...>" used to become "<...지> 않<...>" for every word ending in 지.
+        assertUntouched("하나님 아버지 안에서 우리는 하나입니다.")
+        assertUntouched("아버지 안으로 들어갑니다.")
+        assertUntouched("할아버지 안녕하세요.")
+        assertUntouched("지금까지 안전하게 지켜 주셨습니다.")
+        assertUntouched("이 메시지 안에 담긴 뜻을 봅시다.")
+        assertUntouched("편지 안을 들여다보면 사랑이 있습니다.")
+        assertUntouched("아이가 강아지 안고 왔습니다.")
+        assertUntouched("그리스도 예수 안에서 자유합니다.")
+    }
+
+    @Test
+    fun negationRuleStillFixesVerbEndings() {
+        assertEquals("말씀대로 하지 않았습니다.", OfflineTextProcessor.correctTranscript("말씀대로 하지 안았습니다."))
+        assertEquals("뜻대로 되지 않으면 원망합니다.", OfflineTextProcessor.correctTranscript("뜻대로 되지 안으면 원망합니다."))
+        assertEquals("그러면 안 되는 것입니다.", OfflineTextProcessor.correctTranscript("그러면 않되는 것입니다."))
+    }
+
+    @Test
+    fun spacingRulesNeverJoinSeparateWords() {
+        assertUntouched("받은 것 이상으로 주십니다.")
+        assertUntouched("좋은 것 은혜입니다.")
+        assertUntouched("믿는 것 이외에는 길이 없습니다.")
+        assertUntouched("그 때문 에베소 교회는 달랐습니다.")
+        assertEquals("우리가 하는 것은 예배입니다.", OfflineTextProcessor.correctTranscript("우리가 하는것은 예배입니다."))
+    }
+
+    @Test
+    fun punctuationRuleLeavesEllipsisQuotesAndNumbersAlone() {
+        assertUntouched("그렇습니다... 정말 그렇습니다.")
+        assertUntouched("주님께서 \"내가 간다.\" 하셨습니다.")
+        assertUntouched("모임은 a.m. 9시입니다. 3.16 운동.")
+        assertEquals("주님, 감사합니다.", OfflineTextProcessor.correctTranscript("주님,감사합니다."))
+    }
+
+    @Test
+    fun realWordsAreNotReplaced() {
+        assertUntouched("구절판을 나누어 먹었습니다.")
+    }
+
+    @Test
+    fun spokenReferenceIsNormalizedWithoutLeftoverJeol() {
+        assertEquals("요한복음 3:16 말씀입니다.", OfflineTextProcessor.correctTranscript("요한복음 3장 16절 말씀입니다."))
+        assertEquals("요한복음 3:16-18을 봅니다.", OfflineTextProcessor.correctTranscript("요한복음 3장 16절-18절을 봅니다."))
+        // "절" is only consumed when attached to the verse number.
+        assertUntouched("요한복음 3:16 절대 잊지 마십시오.")
+    }
+
+    @Test
+    fun clockTimesAndOrdinaryWordsAreNotBibleReferences() {
+        assertUntouched("주일 오전 10:30에 모입니다.")
+        assertEquals("", OfflineTextProcessor.extractBibleReferences("주일 오전 10:30에 모입니다."))
+
+        assertUntouched("우리가 나아가 2:1로 이겼습니다.")
+        assertEquals("", OfflineTextProcessor.extractBibleReferences("우리가 나아가 2:1로 이겼습니다."))
+
+        assertEquals("", OfflineTextProcessor.extractBibleReferences("하나 1:1 비율입니다."))
+    }
+
+    @Test
+    fun abbreviationsAreListedButNotRewrittenInTheTranscript() {
+        assertUntouched("오늘 본문은 창 1:1입니다.")
+        assertEquals("창세기 1:1", OfflineTextProcessor.extractBibleReferences("오늘 본문은 창 1:1입니다."))
+    }
+
+    @Test
+    fun longerBookNamesWinOverTheirPrefixes() {
+        assertEquals("예레미야애가 3:22", OfflineTextProcessor.extractBibleReferences("예레미야애가 3장 22절입니다."))
+        assertEquals("예레미야애가 3:22입니다.", OfflineTextProcessor.correctTranscript("예레미야애가 3장 22절입니다."))
+        assertEquals("요한일서 1:9", OfflineTextProcessor.extractBibleReferences("요일 1:9 말씀"))
+        assertEquals("고린도전서 13:13", OfflineTextProcessor.extractBibleReferences("고전 13:13 말씀"))
+    }
+
+    @Test
+    fun outlineContainsOnlyTextFromTheSermon() {
+        val transcript = "오늘은 감사에 대해 나눕니다. 감사는 선택입니다.\n\n범사에 감사하라는 말씀을 기억합시다. 감사는 훈련입니다."
+        val outline = OfflineTextProcessor.generateSermonOutline("감사", transcript, "")
+
+        // Stock sentences the generator used to add to every outline.
+        assertTrue(!outline.contains("영적 본질"))
+        assertTrue(!outline.contains("실천 과제"))
+        assertTrue(!outline.contains("하루 3번 기도하기"))
+        assertTrue(!outline.contains("믿음의 전진"))
+        assertTrue(!outline.contains("마음에 새기고 묵상합니다"))
+
+        // Every bullet's content is a piece of the transcript.
+        val flat = transcript.replace("\n\n", " ")
+        outline.lines().filter { it.trimStart().startsWith("- ") }.forEach { line ->
+            val content = line.substringAfter(": ").removeSuffix("…").trim()
+            assertTrue("개요에 설교 밖 문장이 있습니다: $line", flat.contains(content))
+        }
+    }
+
+    @Test
+    fun outlineHeadingsFollowTheLocale() {
+        Locale.setDefault(Locale.US)
+        val outline = OfflineTextProcessor.generateSermonOutline(
+            "Hope", "We begin with hope. Hope does not disappoint.\n\nSo we wait. And we pray.", ""
+        )
+        assertTrue(outline.contains("## 1. Introduction"))
+        assertTrue(outline.contains("## 2. Sermon Body"))
+        assertTrue(outline.contains("## 3. Conclusion"))
+        assertTrue(!outline.contains("설교"))
+        assertTrue(!outline.contains("Meditate deeply"))
+    }
+
+    @Test
+    fun unpunctuatedTranscriptIsNotReturnedWholeAsItsSummary() {
+        val longRun = (1..200).joinToString(" ") { "말씀을 붙들고 살아갑니다" }
+        val summary = OfflineTextProcessor.generateSummary("제목", longRun)
+        assertTrue(summary.length <= 401)
+        assertTrue(summary.endsWith("…"))
+    }
 }
