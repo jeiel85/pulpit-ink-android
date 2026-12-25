@@ -71,12 +71,21 @@ class SermonRepository(private val sermonDao: SermonDao) {
     }
 
     /**
-     * Sweep orphaned `Transcribing` jobs at app startup. The transcription runner
-     * cannot survive process death, so anything still marked Transcribing at startup
-     * must have been interrupted.
+     * Sweep orphaned `Transcribing` jobs left behind by a previous process. Transcription
+     * cannot survive process death, so a job still marked Transcribing when a new process
+     * starts was interrupted.
+     *
+     * Runs at most once per process: the ViewModel that calls this is recreated whenever
+     * the activity is, while the process (and the transcription it is running) lives on.
+     * A job this process is transcribing right now is skipped as well.
+     *
+     * @param isActive whether a job is being transcribed in this process.
      */
-    suspend fun resetStuckTranscribingJobs() {
-        val stuck = sermonDao.getJobsByStatus("Transcribing")
+    suspend fun resetStuckTranscribingJobs(
+        isActive: (String) -> Boolean = { TranscriptionRunner.isTranscribing(it) }
+    ) {
+        if (!startupSweepDone.compareAndSet(false, true)) return
+        val stuck = sermonDao.getJobsByStatus("Transcribing").filterNot { isActive(it.id) }
         if (stuck.isEmpty()) return
         val msg = if (Locale.getDefault().language == "ko")
             "이전 전사 작업이 중단되었습니다. 다시 시도해 주세요."
@@ -316,8 +325,7 @@ class SermonRepository(private val sermonDao: SermonDao) {
             // notification frozen in the status bar and never marking the job failed here.
             val isCancelled = t is kotlinx.coroutines.CancellationException
             val errorMsg = when {
-                isCancelled ->
-                    if (isKo) "사용자가 필기 분석을 중단했습니다." else "Transcription was cancelled by user."
+                isCancelled -> cancelledMessage()
                 t is OutOfMemoryError ->
                     if (isKo) "기기 메모리가 부족해 전사를 완료하지 못했습니다. 녹음이 너무 길거나 다른 앱이 메모리를 많이 쓰고 있을 수 있어요. 다른 앱을 닫고 다시 시도해 주세요."
                     else "Ran out of memory while transcribing. The recording may be too long or other apps are using too much memory. Close other apps and try again."
@@ -578,6 +586,17 @@ class SermonRepository(private val sermonDao: SermonDao) {
     }
 
     companion object {
+        // See resetStuckTranscribingJobs: the sweep is a once-per-process step.
+        private val startupSweepDone = java.util.concurrent.atomic.AtomicBoolean(false)
+
+        @androidx.annotation.VisibleForTesting
+        internal fun resetStartupSweepForTest() = startupSweepDone.set(false)
+
+        /** What a job's error line says after the user stops its transcription. */
+        fun cancelledMessage(): String =
+            if (Locale.getDefault().language == "ko") "사용자가 필기 분석을 중단했습니다."
+            else "Transcription was cancelled by user."
+
         private val _transcriptionProgress = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Int>>(emptyMap())
         val transcriptionProgress: kotlinx.coroutines.flow.StateFlow<Map<String, Int>> = _transcriptionProgress
 

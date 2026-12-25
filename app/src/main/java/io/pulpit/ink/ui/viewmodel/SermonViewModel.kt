@@ -10,11 +10,11 @@ import io.pulpit.ink.data.db.AppDatabase
 import io.pulpit.ink.data.model.SermonJob
 import io.pulpit.ink.data.model.SermonSegment
 import io.pulpit.ink.data.repository.SermonRepository
-import io.pulpit.ink.data.repository.TranscriptionRunner
 import io.pulpit.ink.data.api.WhisperModelManager
 import io.pulpit.ink.data.api.WhisperModelConfig
 import io.pulpit.ink.data.api.WhisperOptions
 import io.pulpit.ink.ui.audio.AudioEngine
+import io.pulpit.ink.ui.audio.TranscriptionService
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.io.File
@@ -146,7 +146,9 @@ class SermonViewModel(
         refreshWhisperStates()
         viewModelScope.launch {
             // Sweep any jobs left in `Transcribing` state from a previous app run —
-            // the transcription runner can't survive process death.
+            // the transcription runner can't survive process death. The repository
+            // makes this a once-per-process step, so recreating this ViewModel (rotation,
+            // returning to the app) leaves a running transcription alone.
             repository.resetStuckTranscribingJobs()
         }
         viewModelScope.launch {
@@ -459,8 +461,9 @@ class SermonViewModel(
             return
         }
         postUiEvent(context.getString(R.string.status_transcribing))
-        // Submit to the process-wide runner so the work survives ViewModel destruction.
-        TranscriptionRunner.submit(
+        // Runs on the process-wide runner, so the work survives ViewModel destruction,
+        // under a foreground service, so it also survives the app leaving the screen.
+        TranscriptionService.start(
             context = context,
             jobId = jobId,
             topicHint = themeHint,

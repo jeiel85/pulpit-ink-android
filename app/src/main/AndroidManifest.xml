@@ -29,6 +29,12 @@
             android:foregroundServiceType="dataSync"
             android:exported="false" />
 
+        <!-- Keeps the process alive while a recording is transcribed on the device. -->
+        <service
+            android:name=".ui.audio.TranscriptionService"
+            android:foregroundServiceType="dataSync"
+            android:exported="false" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"

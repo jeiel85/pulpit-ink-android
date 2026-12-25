@@ -13,7 +13,6 @@ import io.pulpit.ink.R
 import io.pulpit.ink.data.db.AppDatabase
 import io.pulpit.ink.data.repository.LiveTranscriptionController
 import io.pulpit.ink.data.repository.SermonRepository
-import io.pulpit.ink.data.repository.TranscriptionRunner
 import io.pulpit.ink.data.storage.RecordingFiles
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -331,12 +330,14 @@ class AudioRecordingService : Service() {
                 // Emit new job event to trigger navigation
                 _newJobIdFlow.emit(jobId)
 
-                // Hand transcription off to the process-wide runner. Doing this on
-                // serviceScope used to cancel the work as soon as stopSelf() ran.
+                // Hand transcription off to the process-wide runner (doing it on
+                // serviceScope used to cancel the work as soon as stopSelf() ran), under
+                // TranscriptionService so the process stays in the foreground after this
+                // recording service stops.
                 val modelKey = applicationContext
                     .getSharedPreferences("whisper_prefs", Context.MODE_PRIVATE)
                     .getString("selected_model", "base") ?: "base"
-                TranscriptionRunner.submit(
+                TranscriptionService.start(
                     context = applicationContext,
                     jobId = jobId,
                     topicHint = finalTopic,

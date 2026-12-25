@@ -40,6 +40,36 @@ object TranscriptionNotificationHelper {
     }
 
     /**
+     * The fixed notification [io.pulpit.ink.ui.audio.TranscriptionService] shows while it
+     * keeps the process in the foreground. Per-sermon progress is shown separately by
+     * [showProgressNotification].
+     */
+    fun buildServiceNotification(context: Context): android.app.Notification {
+        createNotificationChannel(context)
+        val isKo = java.util.Locale.getDefault().language == "ko"
+        val openApp = PendingIntent.getActivity(
+            context,
+            0,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle(if (isKo) "설교 전사 중" else "Transcribing sermon")
+            .setContentText(
+                if (isKo) "다른 앱을 사용하는 동안에도 계속 진행됩니다."
+                else "Keeps running while you use other apps."
+            )
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+    }
+
+    /**
      * Create or update the real-time ProgressBar notification in the Status Bar.
      *
      * @param context Android context
