@@ -73,5 +73,5 @@ This app uses the OpenAI Whisper API and the Google Gemini API. You will need to
 | Tags | sermon, transcription, bible, ai, recording, whisper, gemini |
 | Contact email | `pedaiah85@gmail.com` |
 | Contact phone | _(optional, leave blank)_ |
-| Website | `https://jeiel85.github.io/pulput-ink-android/` |
-| Privacy policy URL | `https://jeiel85.github.io/pulput-ink-android/privacy-policy.html` |
+| Website | `https://jeiel85.github.io/pulpit-ink-android/` |
+| Privacy policy URL | `https://jeiel85.github.io/pulpit-ink-android/privacy-policy.html` |

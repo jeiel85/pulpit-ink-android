@@ -6,10 +6,10 @@ Play Console에 입력할 개인정보처리방침 URL을 활성화하기 위해
 
 | 페이지 | URL |
 |---|---|
-| 홈 | `https://jeiel85.github.io/pulput-ink-android/` |
-| 개인정보처리방침 | `https://jeiel85.github.io/pulput-ink-android/privacy-policy.html` |
+| 홈 | `https://jeiel85.github.io/pulpit-ink-android/` |
+| 개인정보처리방침 | `https://jeiel85.github.io/pulpit-ink-android/privacy-policy.html` |
 
-> Repo 이름이 `pulput-ink-android` (오타가 아니라 현재 원격 그대로). 변경하고 싶으면 GitHub 측 repo 이름을 먼저 바꾸고 위 URL도 갱신할 것.
+> Repo 이름은 `pulpit-ink-android`다(예전 이름 `pulput-ink-android`에서 변경). GitHub Pages는 repo 이름이 바뀌어도 옛 주소를 새 주소로 넘겨 주지 않으므로, 이름을 다시 바꾸면 위 URL과 Play Console에 등록한 URL도 함께 갱신할 것.
 
 ## 사전 준비 (이미 완료됨)
 
@@ -36,11 +36,11 @@ Play Console에 입력할 개인정보처리방침 URL을 활성화하기 위해
    - Branch: **main** / 폴더: **/docs**
    - Save 클릭.
 
-5. 1~2분 후 페이지 상단에 "Your site is live at `https://jeiel85.github.io/pulput-ink-android/`" 안내 표시. 위 URL로 접속해 한국어/영어 본문이 모두 정상 출력되는지 확인.
+5. 1~2분 후 페이지 상단에 "Your site is live at `https://jeiel85.github.io/pulpit-ink-android/`" 안내 표시. 위 URL로 접속해 한국어/영어 본문이 모두 정상 출력되는지 확인.
 
 6. Play Console → 정책 → 앱 콘텐츠 → 개인정보처리방침에 다음 URL 입력:
    ```
-   https://jeiel85.github.io/pulput-ink-android/privacy-policy.html
+   https://jeiel85.github.io/pulpit-ink-android/privacy-policy.html
    ```
 
 ## 정책 본문 수정이 필요할 경우

@@ -6,7 +6,7 @@
 
 | 항목 | 값 |
 |---|---|
-| URL | `https://jeiel85.github.io/pulput-ink-android/privacy-policy.html` |
+| URL | `https://jeiel85.github.io/pulpit-ink-android/privacy-policy.html` |
 
 > 위 URL은 이 저장소의 `docs/privacy-policy.html`을 GitHub Pages로 게시한 결과다. 게시 절차는 [github-pages-setup.md](github-pages-setup.md) 참고.
 

@@ -67,5 +67,5 @@ Pulpit Ink는 설교자, 신학생, 그리고 말씀을 글로 남기고 싶은 
 | 태그 | 설교, 필기, 성경, AI, 녹음, Whisper, Gemini |
 | 연락처 이메일 | `pedaiah85@gmail.com` |
 | 연락처 전화번호 | _(선택, 미입력 권장)_ |
-| 웹사이트 | `https://jeiel85.github.io/pulput-ink-android/` |
-| 개인정보처리방침 URL | `https://jeiel85.github.io/pulput-ink-android/privacy-policy.html` |
+| 웹사이트 | `https://jeiel85.github.io/pulpit-ink-android/` |
+| 개인정보처리방침 URL | `https://jeiel85.github.io/pulpit-ink-android/privacy-policy.html` |

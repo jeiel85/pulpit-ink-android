@@ -1,0 +1,7 @@
+A redrawn app icon, plus fixes for lost recordings and crashes when recording.
+
+• The app icon is now a pen nib with a sound wave.
+• New recordings are kept where the device will not remove them when storage runs low.
+• Deleting a sermon or cancelling a recording also removes its audio file.
+• Fixed crashes when recording started without microphone permission or could not start.
+• Fixed the microphone staying in use, or new recordings being refused, after a recording ended abnormally.

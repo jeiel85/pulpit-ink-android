@@ -13,7 +13,7 @@
 [![Kotlin](https://img.shields.io/badge/kotlin-jetpack--compose-7F52FF?logo=kotlin&logoColor=white)](https://kotlinlang.org/)
 [![License](https://img.shields.io/badge/license-Proprietary-lightgrey)](#license)
 
-[**🌐 jeiel85.github.io/pulput-ink-android**](https://jeiel85.github.io/pulput-ink-android/) &nbsp;·&nbsp; [개인정보처리방침](https://jeiel85.github.io/pulput-ink-android/privacy-policy.html) &nbsp;·&nbsp; [Play Console 자료](play-console/README.md)
+[**🌐 jeiel85.github.io/pulpit-ink-android**](https://jeiel85.github.io/pulpit-ink-android/) &nbsp;·&nbsp; [개인정보처리방침](https://jeiel85.github.io/pulpit-ink-android/privacy-policy.html) &nbsp;·&nbsp; [Play Console 자료](play-console/README.md)
 
 </div>
 
@@ -103,8 +103,8 @@ pulpit-ink-android/
 ### 2. 저장소 클론 후 API 키 설정
 
 ```powershell
-git clone https://github.com/jeiel85/pulput-ink-android.git
-cd pulput-ink-android
+git clone https://github.com/jeiel85/pulpit-ink-android.git
+cd pulpit-ink-android
 copy .env.example .env       # 또는 cp .env.example .env (POSIX)
 ```
 
@@ -174,7 +174,7 @@ keyPassword=...
 - 사용자 음성·전사·아웃라인은 모두 **단말 내 Room DB**에만 저장
 - 분석·광고·로그인 SDK 일체 없음
 - AI 기능 호출 시에만 사용자 등록 API 키로 OpenAI / Google에 HTTPS 전송
-- 자세한 내용: [개인정보처리방침](https://jeiel85.github.io/pulput-ink-android/privacy-policy.html)
+- 자세한 내용: [개인정보처리방침](https://jeiel85.github.io/pulpit-ink-android/privacy-policy.html)
 
 ---
 
