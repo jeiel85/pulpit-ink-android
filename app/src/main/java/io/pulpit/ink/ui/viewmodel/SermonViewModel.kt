@@ -13,6 +13,7 @@ import io.pulpit.ink.data.repository.SermonRepository
 import io.pulpit.ink.data.repository.TranscriptionRunner
 import io.pulpit.ink.data.api.WhisperModelManager
 import io.pulpit.ink.data.api.WhisperModelConfig
+import io.pulpit.ink.data.api.WhisperOptions
 import io.pulpit.ink.ui.audio.AudioEngine
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -123,6 +124,9 @@ class SermonViewModel(
             .getBoolean("incremental_transcription", false)
     )
     
+    // Language Whisper is told to expect; see WhisperOptions for the values.
+    val transcriptionLanguage = MutableStateFlow(WhisperOptions.languageSetting(context))
+
     private val _downloadProgress = MutableStateFlow<Map<String, Int>>(emptyMap())
     val downloadProgress = _downloadProgress.asStateFlow()
 
@@ -249,6 +253,14 @@ class SermonViewModel(
         context.getSharedPreferences("whisper_prefs", Context.MODE_PRIVATE)
             .edit()
             .putBoolean("incremental_transcription", enabled)
+            .apply()
+    }
+
+    fun setTranscriptionLanguage(setting: String) {
+        transcriptionLanguage.value = setting
+        context.getSharedPreferences(WhisperOptions.PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(WhisperOptions.PREF_LANGUAGE, setting)
             .apply()
     }
 

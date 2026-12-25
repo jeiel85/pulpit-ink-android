@@ -195,7 +195,7 @@ class AudioRecordingService : Service() {
             return null
         }
 
-        val controller = LiveTranscriptionController(applicationContext, jobId, modelKey, 44_100, 120)
+        val controller = LiveTranscriptionController(applicationContext, jobId, modelKey, 44_100, 120, recordTopic)
         if (!controller.start()) {
             runBlocking { repository.deleteJob(jobId) }
             return null
@@ -411,8 +411,8 @@ class AudioRecordingService : Service() {
                     val m4a = File(wav.parentFile, "$tempTitle.m4a")
                     val ok = AudioFileEncoder.encodeWavToM4a(wav, m4a)
                     if (ok) audioPath = m4a.absolutePath
-                    // Set audio path + duration BEFORE the controller finalizes, since the
-                    // finalize step splits segments using the job's duration.
+                    // Set audio path + duration BEFORE the controller finalizes: finalize
+                    // rewrites the job row from what is stored at that moment.
                     repository.updateJobAudio(jobId, audioPath, dur)
                     if (ok) wav.delete()
                 }

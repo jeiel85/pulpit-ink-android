@@ -25,10 +25,10 @@
     <string name="recording_status_recording">Recording Sermon Audio...</string>
     <string name="recording_status_configure">Configure Sermon Preach Metadata</string>
     <string name="recording_mic_live">Microphone is live. Pray, preach, and teach.</string>
-    <string name="recording_configure_desc">Provide a title and theme focus for transcription. Standard themes will fall back automatically.</string>
+    <string name="recording_configure_desc">Give the sermon a title. Names and topic words you enter below are passed to the speech engine as a hint, which can help it spell them correctly.</string>
     <string name="sermon_title_label">Sermon Draft Title</string>
     <string name="sermon_title_placeholder">e.g., The Beauty of Assurance</string>
-    <string name="sermon_topic_label">Theological Core Theme (Dynamic Cue)</string>
+    <string name="sermon_topic_label">Topic words and names (optional hint)</string>
     <string name="sermon_topic_placeholder">e.g. Grace, Forgiveness, Prodigal Son...</string>
     <string name="tap_to_start_recording">Tap to start capturing pulpit audio</string>
     <string name="discard">Discard</string>
@@ -128,4 +128,10 @@
     <string name="onboarding_model_choice_note">Prefer a lighter or more accurate model? You can switch anytime in Settings.</string>
     <string name="onboarding_start">Get started</string>
     <string name="onboarding_skip">Set up later</string>
+    <string name="transcription_language_title">Sermon language</string>
+    <string name="transcription_language_desc">The language the speech engine expects to hear. Applies to recordings transcribed from now on.</string>
+    <string name="transcription_language_device">Same as the device language</string>
+    <string name="transcription_language_korean">Korean</string>
+    <string name="transcription_language_english">English</string>
+    <string name="transcription_language_auto">Detect automatically</string>
 </resources>

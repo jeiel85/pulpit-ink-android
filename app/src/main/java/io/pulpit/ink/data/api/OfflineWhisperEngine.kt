@@ -5,7 +5,6 @@ import android.util.Log
 import io.pulpit.ink.ui.audio.AudioDecoder
 import kotlinx.coroutines.ensureActive
 import java.io.File
-import java.util.Locale
 import kotlin.coroutines.coroutineContext
 
 /**
@@ -19,20 +18,20 @@ class OfflineWhisperEngine(private val context: Context) : SpeechToTextEngine {
     override suspend fun transcribe(
         audioFile: File,
         modelKey: String,
+        language: String,
+        initialPrompt: String?,
         onInferenceProgress: ((Int) -> Unit)?
-    ): String {
+    ): List<TimedText> {
         Log.i(TAG, "Starting offline transcription for ${audioFile.name} using model: $modelKey")
 
         // 1. Verify JNI library is loaded
         if (!WhisperLib.isLibraryLoaded) {
             throw IllegalStateException(
-                "Offline Whisper engine native library (libwhisper.so) is not loaded. " +
-                "Please place the pre-built native libraries in your project's jniLibs directory."
+                "Offline Whisper engine native library (libwhisper.so) is not loaded."
             )
         }
 
-        // 2. Locate the model file — PAD-bundled copy (base) first, then any
-        // copy downloaded into app storage.
+        // 2. Locate the model file downloaded into app storage.
         val config = WhisperModelConfig.fromKey(modelKey)
         val modelFile = modelManager.resolveModelFile(config)
             ?: throw IllegalStateException(
@@ -41,8 +40,8 @@ class OfflineWhisperEngine(private val context: Context) : SpeechToTextEngine {
             )
 
         // 3. Initialize the native Whisper context ONCE and reuse it across all chunks.
-        // The JNI transcribeAudio runs whisper_full with no_context=true, so each chunk is
-        // decoded independently and returns only its own text — safe to call repeatedly.
+        // The JNI layer runs whisper_full with no_context=true, so each chunk is decoded
+        // independently and returns only its own segments — safe to call repeatedly.
         Log.d(TAG, "Initializing Whisper native context with model: ${modelFile.name}")
         onInferenceProgress?.invoke(-1) // "decoding audio" stage hint
         onInferenceProgress?.invoke(-2) // "loading model" stage hint
@@ -51,12 +50,11 @@ class OfflineWhisperEngine(private val context: Context) : SpeechToTextEngine {
             throw IllegalStateException("Failed to initialize native Whisper context with model: ${modelFile.absolutePath}")
         }
 
-        val systemLanguage = Locale.getDefault().language
-        val effectiveLanguage = if (systemLanguage.isNotBlank()) systemLanguage else "auto"
+        val effectiveLanguage = language.ifBlank { WhisperOptions.LANGUAGE_AUTO }
         // Capture the calling coroutine context so we can honor cancellation between
         // chunks from inside the (non-suspend) decode callback.
         val cc = coroutineContext
-        val transcript = StringBuilder()
+        val segments = ArrayList<TimedText>()
 
         // 4. Stream-decode the audio in bounded chunks, transcribing each as it arrives.
         // This caps peak memory regardless of recording length (see AudioDecoder).
@@ -83,16 +81,18 @@ class OfflineWhisperEngine(private val context: Context) : SpeechToTextEngine {
                     }
                 }
 
-                val chunkText = WhisperLib.transcribeAudio(contextPtr, chunkPcm, effectiveLanguage, callback)
-                if (chunkText.isNotBlank()) {
-                    if (transcript.isNotEmpty()) transcript.append("\n\n")
-                    transcript.append(chunkText.trim())
-                }
+                // Whisper times are relative to this chunk; chunkStartSec shifts them
+                // onto the recording.
+                segments.addAll(
+                    WhisperLib.transcribeTimed(
+                        contextPtr, chunkPcm, effectiveLanguage, initialPrompt, chunkStartSec, callback
+                    )
+                )
             }
-            Log.i(TAG, "Offline transcription completed. Total transcript length: ${transcript.length}")
-            // A blank transcript means no speech was recognized (silent/very short clip);
+            Log.i(TAG, "Offline transcription completed. Segments: ${segments.size}")
+            // No segments means no speech was recognized (silent/very short clip);
             // the repository treats that as a successful no-op rather than a failure.
-            return transcript.toString()
+            return segments
         } finally {
             Log.d(TAG, "Safely releasing native Whisper context pointer: $contextPtr")
             WhisperLib.freeContext(contextPtr)

@@ -2,9 +2,11 @@ package io.pulpit.ink.data.repository
 
 import android.content.Context
 import io.pulpit.ink.data.api.SpeechToTextEngineFactory
+import io.pulpit.ink.data.api.TimedText
 import io.pulpit.ink.data.api.WhisperLib
 import io.pulpit.ink.data.api.WhisperModelConfig
 import io.pulpit.ink.data.api.WhisperModelManager
+import io.pulpit.ink.data.api.WhisperOptions
 import io.pulpit.ink.data.text.OfflineTextProcessor
 import io.pulpit.ink.data.text.TranscriptionNotificationHelper
 import io.pulpit.ink.data.text.TranscriptCleaner
@@ -193,8 +195,13 @@ class SermonRepository(private val sermonDao: SermonDao) {
                 }
             }
 
-            val rawTranscript = try {
-                engine.transcribe(audioFile, effectiveModelKey) { nativePercent ->
+            val rawSegments = try {
+                engine.transcribe(
+                    audioFile,
+                    effectiveModelKey,
+                    WhisperOptions.whisperLanguage(context),
+                    WhisperOptions.initialPrompt(topicHint)
+                ) { nativePercent ->
                     when (nativePercent) {
                         -1 -> {
                             updateProgress(jobId, 25)
@@ -235,8 +242,8 @@ class SermonRepository(private val sermonDao: SermonDao) {
                 if (isKo) "맞춤법 교정 및 요약/아웃라인 가공 중..." else "Proofreading & structuring outline..."
             )
 
-            val cleanedTranscript = TranscriptCleaner.clean(rawTranscript)
-            val correctedTranscript = OfflineTextProcessor.correctTranscript(cleanedTranscript)
+            val segments = correctSegments(rawSegments)
+            val correctedTranscript = segments.joinToString("\n\n") { it.text }
 
             // Empty-transcript path: Whisper found no speech (silent/very short
             // recording). Treat as a successful no-op with a placeholder note so the
@@ -293,7 +300,7 @@ class SermonRepository(private val sermonDao: SermonDao) {
                         keywords = keywords
                     )
                 )
-                writeSegments(jobId, job.durationSec, correctedTranscript)
+                writeTimedSegments(jobId, segments)
             }
 
             updateProgress(jobId, 100)
@@ -364,18 +371,18 @@ class SermonRepository(private val sermonDao: SermonDao) {
 
     /**
      * Finalize an incrementally-transcribed recording: clean + correct the accumulated raw
-     * transcript, run the offline NLP (title/summary/outline/refs/nouns/keywords) once, and
+     * segments, run the offline NLP (title/summary/outline/refs/nouns/keywords) once, and
      * persist the final job + structured segments. Mirrors the tail of [transcribeJob] so
      * live and post-hoc transcription converge on an identical final result. Runs
      * NonCancellable so a late teardown can't strand the job mid-write.
      */
-    suspend fun finalizeLiveTranscription(jobId: String, rawTranscript: String): Boolean =
+    suspend fun finalizeLiveTranscription(jobId: String, rawSegments: List<TimedText>): Boolean =
         withContext(Dispatchers.IO + NonCancellable) {
             val job = sermonDao.getJobById(jobId) ?: return@withContext false
             val isKo = Locale.getDefault().language == "ko"
 
-            val cleaned = TranscriptCleaner.clean(rawTranscript)
-            val corrected = OfflineTextProcessor.correctTranscript(cleaned)
+            val segments = correctSegments(rawSegments)
+            val corrected = segments.joinToString("\n\n") { it.text }
 
             if (corrected.isBlank()) {
                 sermonDao.updateJob(
@@ -409,8 +416,8 @@ class SermonRepository(private val sermonDao: SermonDao) {
                     keywords = keywords
                 )
             )
-            // Replaces the live preview segments with the final paragraph-structured ones.
-            writeSegments(jobId, job.durationSec, corrected)
+            // Replaces the per-chunk live preview segments with Whisper's own segments.
+            writeTimedSegments(jobId, segments)
             true
         }
 
@@ -435,10 +442,16 @@ class SermonRepository(private val sermonDao: SermonDao) {
 
         sermonDao.updateJob(job.copy(status = "Transcribing"))
         try {
-            val rawFulltext = segments.joinToString("\n\n") { it.text }
-
-            val cleaned = TranscriptCleaner.clean(rawFulltext)
-            val corrected = OfflineTextProcessor.correctTranscript(cleaned)
+            // Correct each segment in place so it keeps its position in the recording.
+            val correctedSegments = segments.mapNotNull { segment ->
+                val text = OfflineTextProcessor.correctTranscript(TranscriptCleaner.clean(segment.text))
+                if (text.isBlank()) null else segment.copy(text = text)
+            }
+            if (correctedSegments.isEmpty()) {
+                sermonDao.updateJob(job.copy(status = "Done"))
+                return@withContext false
+            }
+            val corrected = correctedSegments.joinToString("\n\n") { it.text }
 
             val summary = OfflineTextProcessor.generateSummary(job.title, corrected)
             val refs = OfflineTextProcessor.extractBibleReferences(corrected)
@@ -458,7 +471,8 @@ class SermonRepository(private val sermonDao: SermonDao) {
                     keywords = keywords
                 )
             )
-            writeSegments(jobId, job.durationSec, corrected)
+            sermonDao.deleteSegmentsByJobId(jobId)
+            sermonDao.insertSegments(correctedSegments)
             true
         } catch (e: Exception) {
             sermonDao.updateJob(job.copy(status = "Done", errorMessage = e.localizedMessage))
@@ -494,30 +508,35 @@ class SermonRepository(private val sermonDao: SermonDao) {
 
     /* ---------------------- helpers ---------------------- */
 
-    private suspend fun writeSegments(jobId: String, totalDurationSec: Double, transcript: String) {
-        val paragraphs = transcript
-            .split(Regex("\\n{2,}"))
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .ifEmpty { listOf(transcript.trim()).filter { it.isNotEmpty() } }
+    /**
+     * Clean and correct each Whisper segment on its own, dropping the ones that end up
+     * empty. Segments keep their times, so the transcript never needs re-timing.
+     */
+    private fun correctSegments(raw: List<TimedText>): List<TimedText> =
+        raw.mapNotNull { segment ->
+            val text = OfflineTextProcessor.correctTranscript(TranscriptCleaner.clean(segment.text))
+            if (text.isBlank()) null else segment.copy(text = text)
+        }
 
-        if (paragraphs.isEmpty()) return
+    /** Replace a job's segments with [segments], keeping the times Whisper reported. */
+    private suspend fun writeTimedSegments(jobId: String, segments: List<TimedText>) {
+        if (segments.isEmpty()) return
 
-        val perParagraph = if (totalDurationSec > 0) totalDurationSec / paragraphs.size else 0.0
         val isKo = Locale.getDefault().language == "ko"
         val speakerLabel = if (isKo) "설교자" else "Preacher"
 
-        val segments = paragraphs.mapIndexed { index, paragraph ->
-            SermonSegment(
-                jobId = jobId,
-                startSec = index * perParagraph,
-                endSec = (index + 1) * perParagraph,
-                text = paragraph,
-                speaker = speakerLabel
-            )
-        }
         sermonDao.deleteSegmentsByJobId(jobId)
-        sermonDao.insertSegments(segments)
+        sermonDao.insertSegments(
+            segments.map { segment ->
+                SermonSegment(
+                    jobId = jobId,
+                    startSec = segment.startSec,
+                    endSec = segment.endSec,
+                    text = segment.text,
+                    speaker = speakerLabel
+                )
+            }
+        )
     }
 
     /**

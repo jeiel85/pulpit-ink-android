@@ -2,9 +2,11 @@ package io.pulpit.ink.data.repository
 
 import android.content.Context
 import android.util.Log
+import io.pulpit.ink.data.api.TimedText
 import io.pulpit.ink.data.api.WhisperLib
 import io.pulpit.ink.data.api.WhisperModelConfig
 import io.pulpit.ink.data.api.WhisperModelManager
+import io.pulpit.ink.data.api.WhisperOptions
 import io.pulpit.ink.data.db.AppDatabase
 import io.pulpit.ink.ui.audio.AudioDecoder
 import kotlinx.coroutines.runBlocking
@@ -30,7 +32,8 @@ class LiveTranscriptionController(
     private val jobId: String,
     private val modelKey: String,
     private val sourceSampleRate: Int,
-    private val chunkSeconds: Int = 120
+    private val chunkSeconds: Int = 120,
+    topicHint: String? = null
 ) {
     private val TAG = "LiveTranscription"
 
@@ -49,13 +52,14 @@ class LiveTranscriptionController(
     private var worker: Thread? = null
     private val doneLatch = CountDownLatch(1)
 
-    private val transcript = StringBuilder()
+    private val segments = ArrayList<TimedText>()
     private var processedSamples = 0L
     private var chunkStartSec = 0.0
 
     private val preset = context.getSharedPreferences("whisper_prefs", Context.MODE_PRIVATE)
         .getString("selected_audio_preset", "sermon") ?: "sermon"
-    private val language = Locale.getDefault().language.ifBlank { "auto" }
+    private val language = WhisperOptions.whisperLanguage(context)
+    private val initialPrompt = WhisperOptions.initialPrompt(topicHint)
 
     /**
      * Initialize the whisper context and start the worker thread. Returns false if the
@@ -137,8 +141,8 @@ class LiveTranscriptionController(
                 Log.i(TAG, "Live transcription aborted — skipping finalize")
             } else {
                 // Final NLP + persist. Done even if no chunks produced text (handled as silent).
-                runBlocking { repository.finalizeLiveTranscription(jobId, transcript.toString()) }
-                Log.i(TAG, "Live transcription finalized. transcriptLen=${transcript.length}")
+                runBlocking { repository.finalizeLiveTranscription(jobId, segments) }
+                Log.i(TAG, "Live transcription finalized. segments=${segments.size}")
             }
         } catch (t: Throwable) {
             failed = true
@@ -170,12 +174,15 @@ class LiveTranscriptionController(
         val chunkEndSec = if (sourceSampleRate > 0) processedSamples.toDouble() / sourceSampleRate else chunkStartSec + chunkDurSec
 
         if (pcm16.isNotEmpty()) {
-            val text = WhisperLib.transcribeAudio(contextPtr, pcm16, language, null)
-            if (text.isNotBlank()) {
-                val trimmed = text.trim()
-                if (transcript.isNotEmpty()) transcript.append("\n\n")
-                transcript.append(trimmed)
-                runBlocking { repository.appendLiveSegment(jobId, chunkStartSec, chunkEndSec, trimmed) }
+            // Whisper times are relative to this chunk; chunkStartSec shifts them onto
+            // the recording.
+            val chunkSegments = WhisperLib.transcribeTimed(
+                contextPtr, pcm16, language, initialPrompt, chunkStartSec, null
+            )
+            if (chunkSegments.isNotEmpty()) {
+                segments.addAll(chunkSegments)
+                val preview = chunkSegments.joinToString(" ") { it.text }
+                runBlocking { repository.appendLiveSegment(jobId, chunkStartSec, chunkEndSec, preview) }
             }
         }
         chunkStartSec = chunkEndSec

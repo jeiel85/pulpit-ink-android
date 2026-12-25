@@ -25,10 +25,10 @@
     <string name="recording_status_recording">설교 음성 녹음 중...</string>
     <string name="recording_status_configure">설교 메타데이터 설정</string>
     <string name="recording_mic_live">마이크가 켜져 있습니다. 은혜로운 말씀을 자유롭게 전하세요.</string>
-    <string name="recording_configure_desc">필기 노트의 정확도를 높이기 위해 설교 제목과 핵심 신학적 주제를 입력해 주세요.</string>
+    <string name="recording_configure_desc">설교 제목을 입력해 주세요. 아래에 적은 주제어와 이름은 음성 인식 엔진에 힌트로 전달되어, 해당 단어를 바르게 받아 적는 데 도움이 될 수 있습니다.</string>
     <string name="sermon_title_label">설교 제목</string>
     <string name="sermon_title_placeholder">예: 참된 안식과 구원의 확신</string>
-    <string name="sermon_topic_label">신학적 핵심 주제 (동적 힌트)</string>
+    <string name="sermon_topic_label">주제어·이름 (선택, 인식 힌트)</string>
     <string name="sermon_topic_placeholder">예: 은혜, 용서, 탕자의 비유, 믿음...</string>
     <string name="tap_to_start_recording">터치하여 설교 녹음을 시작합니다</string>
     <string name="discard">취소</string>
@@ -128,4 +128,10 @@
     <string name="onboarding_model_choice_note">더 가볍거나 더 정확한 모델이 필요하면 설정에서 언제든 바꿀 수 있어요.</string>
     <string name="onboarding_start">시작하기</string>
     <string name="onboarding_skip">나중에 설정하기</string>
+    <string name="transcription_language_title">설교 언어</string>
+    <string name="transcription_language_desc">음성 인식 엔진이 받아 적을 언어입니다. 이후에 필기하는 녹음부터 적용됩니다.</string>
+    <string name="transcription_language_device">기기 언어와 같게</string>
+    <string name="transcription_language_korean">한국어</string>
+    <string name="transcription_language_english">영어</string>
+    <string name="transcription_language_auto">자동 감지</string>
 </resources>

@@ -20,7 +20,7 @@ object WhisperLib {
             isLibraryLoaded = true
             Log.i(TAG, "Successfully loaded native whisper library")
         } catch (e: UnsatisfiedLinkError) {
-            Log.w(TAG, "Native whisper library (libwhisper.so) not found. On-device transcription will fall back to online mode: ${e.message}")
+            Log.w(TAG, "Native whisper library (libwhisper.so) not found. On-device transcription is unavailable: ${e.message}")
         }
     }
 
@@ -55,6 +55,44 @@ object WhisperLib {
         language: String,
         progressCallback: ProgressCallback?
     ): String
+
+    /**
+     * Transcribe raw 16kHz mono float PCM audio and return every Whisper segment
+     * with its timing.
+     *
+     * @param initialPrompt Optional text Whisper treats as preceding context (names,
+     *   topic words). `null` or empty for none.
+     * @return UTF-8 bytes, one line per segment: `<t0>\t<t1>\t<text>\n`, with t0/t1 in
+     *   centiseconds from the start of [pcmData]; empty when no speech was recognized,
+     *   `null` when inference failed. Prefer [transcribeTimed].
+     */
+    external fun transcribeSegments(
+        contextPtr: Long,
+        pcmData: FloatArray,
+        language: String,
+        initialPrompt: String?,
+        progressCallback: ProgressCallback?
+    ): ByteArray?
+
+    /**
+     * [transcribeSegments], decoded.
+     *
+     * @param offsetSec where [pcmData] starts within the whole recording; added to every
+     *   segment time.
+     * @throws IllegalStateException when native inference fails.
+     */
+    fun transcribeTimed(
+        contextPtr: Long,
+        pcmData: FloatArray,
+        language: String,
+        initialPrompt: String?,
+        offsetSec: Double,
+        progressCallback: ProgressCallback?
+    ): List<TimedText> {
+        val raw = transcribeSegments(contextPtr, pcmData, language, initialPrompt, progressCallback)
+            ?: throw IllegalStateException("Whisper inference failed")
+        return WhisperSegments.parse(raw, offsetSec)
+    }
 
     /**
      * Progress sink implemented by Kotlin and called from the JNI layer during

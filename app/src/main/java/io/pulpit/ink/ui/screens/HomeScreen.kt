@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -25,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.sp
 import io.pulpit.ink.R
 import io.pulpit.ink.data.model.SermonJob
 import io.pulpit.ink.data.api.WhisperModelConfig
+import io.pulpit.ink.data.api.WhisperOptions
 import io.pulpit.ink.ui.viewmodel.SermonViewModel
 import io.pulpit.ink.ui.theme.bounceClickable
 import java.text.SimpleDateFormat
@@ -325,6 +328,7 @@ fun HomeScreen(
         val hapticEnabled by viewModel.isHapticFeedbackEnabled.collectAsState()
         val selectedPreset by viewModel.selectedAudioPreset.collectAsState()
         val incrementalEnabled by viewModel.isIncrementalTranscriptionEnabled.collectAsState()
+        val transcriptionLanguage by viewModel.transcriptionLanguage.collectAsState()
         val isKo = java.util.Locale.getDefault().language == "ko"
 
         var currentScreen by remember { mutableStateOf(SettingsScreen.MAIN) }
@@ -570,6 +574,68 @@ fun HomeScreen(
                                                 checkedTrackColor = primaryEmerald.copy(alpha = 0.5f)
                                             )
                                         )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(8.dp))
+
+                                // Language Whisper is told to expect.
+                                Card(
+                                    colors = CardDefaults.cardColors(containerColor = Color(0xFF2B2930)),
+                                    shape = RoundedCornerShape(16.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(16.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.transcription_language_title),
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = deepInk
+                                        )
+                                        Spacer(modifier = Modifier.height(4.dp))
+                                        Text(
+                                            text = stringResource(R.string.transcription_language_desc),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = softSlate
+                                        )
+                                        Spacer(modifier = Modifier.height(8.dp))
+                                        WhisperOptions.languageSettings.forEach { setting ->
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .selectable(
+                                                        selected = transcriptionLanguage == setting,
+                                                        role = Role.RadioButton,
+                                                        onClick = { viewModel.setTranscriptionLanguage(setting) }
+                                                    )
+                                                    .testTag("transcription_language_$setting"),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                RadioButton(
+                                                    selected = transcriptionLanguage == setting,
+                                                    onClick = null,
+                                                    colors = RadioButtonDefaults.colors(selectedColor = primaryEmerald)
+                                                )
+                                                Spacer(modifier = Modifier.width(8.dp))
+                                                Text(
+                                                    text = stringResource(
+                                                        when (setting) {
+                                                            WhisperOptions.LANGUAGE_KOREAN -> R.string.transcription_language_korean
+                                                            WhisperOptions.LANGUAGE_ENGLISH -> R.string.transcription_language_english
+                                                            WhisperOptions.LANGUAGE_AUTO -> R.string.transcription_language_auto
+                                                            else -> R.string.transcription_language_device
+                                                        }
+                                                    ),
+                                                    style = MaterialTheme.typography.bodyMedium,
+                                                    color = deepInk,
+                                                    modifier = Modifier.padding(vertical = 10.dp)
+                                                )
+                                            }
+                                        }
                                     }
                                 }
 
