@@ -1,9 +1,10 @@
 name: CI
 
-# Minimal CI: JVM unit tests only. No signing keys, no secrets, no real API calls.
-# assembleDebug is not run yet because the native whisper.cpp sources referenced by
-# app/src/main/cpp/CMakeLists.txt are not in the repository, so a clean checkout
-# cannot build the APK.
+# No signing keys, no secrets, no real API calls.
+# - unit-test: JVM unit tests.
+# - assemble-debug: builds the debug APK, including the native whisper.cpp library
+#   (git submodule pinned to upstream v1.7.6) for every ABI, so a checkout that
+#   cannot build is caught here instead of at release time.
 on:
   push:
     branches: [main]
@@ -39,3 +40,35 @@ jobs:
         with:
           name: unit-test-reports
           path: app/build/reports/tests/
+
+  assemble-debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # The debug build type signs with the stock Android debug keystore, which the
+      # repository carries base64-encoded (debug.keystore itself is git-ignored).
+      - name: Restore debug keystore
+        run: base64 -d debug.keystore.base64 > debug.keystore
+
+      - name: Assemble debug APK (compiles whisper.cpp)
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Check the APK carries libwhisper.so for every ABI
+        run: |
+          apk=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
+          unzip -l "$apk" | grep -E 'lib/[^/]+/lib(whisper|ggml[^/]*)\.so' || true
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            unzip -l "$apk" | grep -q "lib/$abi/libwhisper.so" \
+              || { echo "::error::lib/$abi/libwhisper.so is missing from $apk"; exit 1; }
+          done

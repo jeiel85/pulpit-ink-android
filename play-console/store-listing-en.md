@@ -19,50 +19,49 @@ Pulpit Ink: Sermon Transcribe
 ## Short description (max 80 chars)
 
 ```
-Record sermons and let AI transcribe, format scripture, and generate outlines.
+Record a sermon; get an on-device transcript, scripture list and outline.
 ```
 
-(78 chars)
+(73 chars)
 
 ## Full description (max 4000 chars)
 
 ```
-Pulpit Ink is a mobile sermon assistant for pastors, seminarians, and anyone who wants to turn spoken messages into well-organized written documents. Tap once to record, and OpenAI Whisper plus Google Gemini will transcribe the audio, clean up scripture references, and compile a structured sermon outline — all in a single, focused workflow.
+Pulpit Ink is a sermon recording and note-taking app for pastors, seminarians, and anyone who wants a written record of a spoken message. Record a sermon and a Whisper speech-recognition model downloaded to your device transcribes it, then the app lists the scripture references and drafts an outline — all on the device. Recordings and transcripts are never sent anywhere.
 
 KEY FEATURES
 
 ■ One-tap sermon recording
-High-quality audio capture from the pulpit, the office, or the car. Live status indicators confirm the microphone is active throughout the session.
+Grant the microphone permission and start recording right away. Elapsed time and input status are shown while recording, and recording continues with a notification when the screen is off. You can also import an audio file you already have.
 
-■ AI transcription with OpenAI Whisper
-Whisper accurately turns spoken sermons (Korean and English) into text. Use either the cloud API mode for top accuracy, or download an on-device Whisper model (tiny / base / small) to transcribe fully offline.
+■ Transcription on your device
+When recording ends, a Whisper model on your device (tiny / base / small) transcribes the sermon. You download the model once (75 MB to 466 MB); after that no internet connection is needed. Choose the sermon language: device language, Korean, English, or automatic detection.
 
-■ Scripture references, formatted by Gemini
-Gemini automatically detects scripture citations in your message and rewrites them in standard form — "Genesis 1:1", "John 3:16" — including bold formatting, normalized book names (Korean and English), and spacing fixes.
+■ Scripture references
+Korean scripture citations in the transcript are rewritten in the standard form (for example 요한복음 3:16) and collected into a list.
 
-■ AI-generated sermon outline
-From your edited transcript, Gemini produces a markdown sermon outline — introduction, body, conclusion, key message, application points. Re-compile anytime as the transcript evolves.
+■ Summary and outline
+The app picks the sentences that open, develop and close the message and arranges them as a markdown outline. Rebuild it anytime after editing the transcript.
 
 ■ Library and search
-Every sermon is stored in a local on-device database, searchable by title, body text, or tag. Your sermons are not permanently stored on any external server.
+Every sermon is stored on the device and can be found by title, summary, or keyword.
 
 ■ Edit, copy, share
-Edit transcripts block by block. Copy the transcript, the outline, or the full sermon package to the clipboard, or share to any other app (Notes, Notion, messengers, email).
+Edit the transcript block by block. Copy the transcript or the outline, or share them to another app (notes, messengers, email).
 
 WHO IT'S FOR
 
 - Pastors and ministers preparing weekly sermons
 - Lay preachers who want a written record of their messages
-- Seminary students transcribing lectures and Bible studies
-- Anyone who wants to turn voice memos into structured documents
+- Seminary students taking notes of lectures and Bible studies
 
 PRIVACY & SECURITY
 
-By default, recorded audio and transcribed text stay on your device. When you invoke AI transcription or scripture formatting, the relevant data is sent over HTTPS to OpenAI and Google Gemini APIs strictly for processing. See the privacy policy for full details.
+Recorded audio and transcripts are stored only on your device, and transcription, summary and outline are all produced on the device. The internet is used only to download the Whisper model file. There is no sign-up, no advertising and no analytics. See the privacy policy for details.
 
-API KEY NOTE
+GOOD TO KNOW
 
-This app uses the OpenAI Whisper API and the Google Gemini API. You will need to provide your own API keys to use the cloud transcription and Gemini formatting features. The on-device Whisper models work without any API key.
+Transcription accuracy and speed depend on your device, the model you choose and the recording quality. Long sermons can take a while to transcribe. Scripture detection works with Korean book names; English book names are not supported yet.
 ```
 
 ## Additional metadata
@@ -70,7 +69,7 @@ This app uses the OpenAI Whisper API and the Google Gemini API. You will need to
 | Field | Value |
 |---|---|
 | Category | Books & Reference |
-| Tags | sermon, transcription, bible, ai, recording, whisper, gemini |
+| Tags | sermon, transcription, bible, recording, whisper, offline |
 | Contact email | `pedaiah85@gmail.com` |
 | Contact phone | _(optional, leave blank)_ |
 | Website | `https://jeiel85.github.io/pulpit-ink-android/` |

@@ -88,7 +88,7 @@ fun MainAppHost(viewModel: SermonViewModel) {
         } else {
             Toast.makeText(
                 context,
-                "Microphone recording permission is required to capture sermons locally.",
+                context.getString(R.string.mic_permission_required),
                 Toast.LENGTH_LONG
             ).show()
         }

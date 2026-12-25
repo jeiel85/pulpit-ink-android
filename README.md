@@ -5,7 +5,7 @@
 # Pulpit Ink
 
 **Sermons, transcribed in ink.**
-설교를 녹음하면 AI가 글로, 성경 구절로, 아웃라인으로 옮겨 줍니다.
+설교를 녹음하면 기기 안에서 글로, 성경 구절로, 아웃라인으로 옮겨 줍니다.
 
 [![Platform](https://img.shields.io/badge/platform-Android-3DDC84?logo=android&logoColor=white)](https://www.android.com/)
 [![Min SDK](https://img.shields.io/badge/minSdk-24-blue)](https://developer.android.com/about/versions/nougat)
@@ -22,16 +22,17 @@
 ## 무엇을 하는 앱인가
 
 Pulpit Ink는 설교자·신학생·평신도 사역자를 위한 **모바일 설교 비서**입니다.
-강단에서 마이크 한 번을 누르면, 이후 흐름은 모두 AI가 이어받습니다.
+강단에서 마이크 한 번을 누르면, 받아 적기부터 정리까지 기기 안에서 이어집니다.
 
 ```
-🎙  Record  →  ✦ Whisper 전사  →  ✝ Gemini 구절 정리  →  ≡ 아웃라인 생성  →  📁 보관
+🎙  Record  →  ✦ Whisper 전사 (기기 내)  →  ✝ 성경 구절 정리  →  ≡ 아웃라인 생성  →  📁 보관
 ```
 
 - 녹음·전사·정리·아웃라인을 한 앱 안에서
-- **로컬 Whisper 모델**(tiny / base / small)로 인터넷 없이도 전사 가능
+- 전사는 **기기에 내려받은 Whisper 모델**(tiny / base / small)로 처리 — 모델을 받은 뒤에는 인터넷이 필요 없음
+- 요약·개요·성경 구절 정리는 규칙 기반으로 기기에서 처리 (외부 AI 서비스를 호출하지 않음)
 - 분석·광고·로그인·계정 SDK **일체 없음**
-- 모든 사용자 데이터는 단말 내 Room DB에만 저장
+- 모든 사용자 데이터는 단말 내 Room DB와 앱 전용 저장소에만 저장
 
 ---
 
@@ -39,12 +40,12 @@ Pulpit Ink는 설교자·신학생·평신도 사역자를 위한 **모바일 �
 
 | | |
 |---|---|
-| 🎙 **One-tap 녹음** | 백그라운드 녹음 없음. 사용자가 시작·종료를 통제. |
-| ✦ **AI 자동 전사** | OpenAI Whisper API(클라우드) + 단말 내 로컬 ggml 모델 둘 다 지원. |
-| ✝ **성경 구절 정리** | Gemini가 본문 속 인용을 `창세기 1:1`·`John 3:16` 표준 표기로 정규화. |
-| ≡ **아웃라인 자동 생성** | 서론·본론·결론·핵심 메시지·적용점을 마크다운으로 자동 작성. |
-| ⌕ **로컬 검색** | 제목·본문·태그로 즉시 검색. |
-| ⇪ **편집·복사·공유** | 블록 단위 편집, 클립보드, 외부 앱 공유. |
+| 🎙 **One-tap 녹음** | 사용자가 시작·종료를 직접 조작. 녹음 중에는 알림이 표시되고 화면을 꺼도 이어짐. 음성 파일 불러오기도 지원. |
+| ✦ **기기 내 자동 전사** | whisper.cpp + 앱에서 내려받는 ggml 모델(tiny 75MB / base 142MB / small 466MB). 설교 언어 선택(기기 언어·한국어·영어·자동 감지), 주제어 힌트 입력. |
+| ✝ **성경 구절 정리** | 한글 성경 책 이름으로 된 인용을 `요한복음 3:16` 표기로 다듬고 구절 목록을 만듦 (규칙 기반). |
+| ≡ **요약·아웃라인** | 전사문에서 도입·본론·결론에 해당하는 문장을 뽑아 마크다운으로 정리 (규칙 기반). |
+| ⌕ **로컬 검색** | 제목·요약·키워드로 검색. |
+| ⇪ **편집·복사·공유** | 블록 단위 편집, 제목 수정, 클립보드, 외부 앱 공유. |
 
 ---
 
@@ -53,11 +54,10 @@ Pulpit Ink는 설교자·신학생·평신도 사역자를 위한 **모바일 �
 - **UI**: Jetpack Compose (Material 3), Compose Navigation
 - **State**: ViewModel + StateFlow + Compose Lifecycle
 - **DB**: Room (KSP)
-- **Network**: Retrofit + OkHttp + Moshi (kotlin-codegen)
-- **AI / STT**: OpenAI Whisper API (단말 내 whisper.cpp ggml 모델 다운로드 매니저 포함, 추론은 향후 추가)
-- **AI / Text**: OpenAI Chat Completions (gpt-4o-mini)
+- **STT**: [whisper.cpp](https://github.com/ggml-org/whisper.cpp) v1.7.6 (git 서브모듈) + JNI (`app/src/main/cpp`), ggml 모델은 앱에서 내려받음
+- **텍스트 후처리**: 규칙 기반 (`OfflineTextProcessor`, `TranscriptCleaner`) — 외부 AI 서비스 호출 없음
+- **Network**: OkHttp — Whisper 모델 파일 다운로드에만 사용
 - **Async**: kotlinx.coroutines
-- **Secrets**: `secrets-gradle-plugin` (`.env` / `.env.example`)
 - **Test**: JUnit, Robolectric, Roborazzi, Compose UI Test
 
 ---
@@ -68,10 +68,13 @@ Pulpit Ink는 설교자·신학생·평신도 사역자를 위한 **모바일 �
 pulpit-ink-android/
 ├─ app/
 │  ├─ src/main/
-│  │  ├─ java/com/example/
-│  │  │  ├─ data/api/          ← Gemini · Whisper API 클라이언트
-│  │  │  ├─ data/repository/   ← SermonRepository (Room + API 조합)
-│  │  │  ├─ ui/screens/        ← Home / Recording / Detail / Whisper Manager
+│  │  ├─ cpp/                  ← whisper.cpp 서브모듈 + JNI 브리지 (CMake)
+│  │  ├─ java/io/pulpit/ink/
+│  │  │  ├─ data/api/          ← Whisper JNI 바인딩, 모델 다운로드 관리
+│  │  │  ├─ data/repository/   ← SermonRepository (Room + 전사 파이프라인)
+│  │  │  ├─ data/text/         ← 전사문 교정·요약·개요 (규칙 기반)
+│  │  │  ├─ ui/audio/          ← 녹음·모델 다운로드·전사 포그라운드 서비스
+│  │  │  ├─ ui/screens/        ← Home / Recording / Detail / Onboarding
 │  │  │  ├─ ui/viewmodel/      ← SermonViewModel
 │  │  │  └─ ui/theme/          ← Material 3 테마, 타이포
 │  │  └─ res/
@@ -87,8 +90,7 @@ pulpit-ink-android/
 │  ├─ content-rating.md        ← IARC 콘텐츠 등급
 │  ├─ assets/                  ← 아이콘·그래픽 이미지·생성 스크립트
 │  └─ release-notes/           ← 버전별 출시 노트
-├─ .keystore/                  ← (gitignored) 릴리즈 키스토어 + 비번 백업
-└─ .env.example                ← API 키 템플릿
+└─ .keystore/                  ← (gitignored) 릴리즈 키스토어 + 비번 백업
 ```
 
 ---
@@ -97,24 +99,30 @@ pulpit-ink-android/
 
 ### 1. 사전 준비
 
-- [Android Studio](https://developer.android.com/studio) Hedgehog 이상
-- JDK 11+ (Android Studio 내장 사용 가능)
+- [Android Studio](https://developer.android.com/studio) 최신 안정 버전
+- JDK 17 이상 (CI는 21을 사용, Android Studio 내장 JDK 사용 가능)
+- Android NDK와 CMake 3.22.1 — SDK 라이선스에 동의해 두면 Gradle이 자동으로 내려받습니다
 
-### 2. 저장소 클론 후 API 키 설정
+### 2. 저장소 클론
+
+전사 엔진(whisper.cpp)은 git 서브모듈이므로 함께 받아야 빌드됩니다.
 
 ```powershell
-git clone https://github.com/jeiel85/pulpit-ink-android.git
+git clone --recurse-submodules https://github.com/jeiel85/pulpit-ink-android.git
 cd pulpit-ink-android
-copy .env.example .env       # 또는 cp .env.example .env (POSIX)
+
+# 서브모듈 없이 이미 클론했다면
+git submodule update --init --depth 1
 ```
 
-`.env` 파일을 열어 본인의 키로 채워 넣습니다.
+디버그 빌드는 저장소 루트의 `debug.keystore`로 서명합니다(git 제외). 표준 Android 디버그 키를 base64로 넣어 둔 `debug.keystore.base64`에서 한 번 풀어 둡니다.
 
-```
-OPENAI_API_KEY=sk-...                # https://platform.openai.com/api-keys
+```powershell
+[IO.File]::WriteAllBytes("$PWD\debug.keystore", [Convert]::FromBase64String((Get-Content debug.keystore.base64 -Raw)))
+# POSIX: base64 -d debug.keystore.base64 > debug.keystore
 ```
 
-> 키 하나로 음성 전사(Whisper)와 AI 가공(요약·아웃라인·성경 구절 추출)이 모두 동작합니다.
+API 키나 `.env` 파일은 필요하지 않습니다.
 
 ### 3. Android Studio에서 실행
 
@@ -171,9 +179,10 @@ keyPassword=...
 
 ## 개인정보 보호
 
-- 사용자 음성·전사·아웃라인은 모두 **단말 내 Room DB**에만 저장
+- 사용자 음성·전사·아웃라인은 모두 **단말 안**(Room DB와 앱 전용 저장소)에만 저장
+- 전사·요약·개요 작성은 모두 기기에서 처리하며, 음성이나 전사문을 외부로 보내지 않음
+- 인터넷은 Whisper 모델 파일을 내려받을 때만 사용 (huggingface.co)
 - 분석·광고·로그인 SDK 일체 없음
-- AI 기능 호출 시에만 사용자 등록 API 키로 OpenAI / Google에 HTTPS 전송
 - 자세한 내용: [개인정보처리방침](https://jeiel85.github.io/pulpit-ink-android/privacy-policy.html)
 
 ---

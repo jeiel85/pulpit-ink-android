@@ -14,7 +14,7 @@ package io.pulpit.ink.data.text
  * Punctuation correction is intentionally NOT done: Whisper already emits
  * punctuation reliably, and aggressive rules produce more false positives
  * than they fix. Anything semantic (grammar correction, summarization,
- * paraphrase) is left to the OpenAI-gated path.
+ * paraphrase) is out of scope for an on-device rule set.
  */
 object TranscriptCleaner {
 

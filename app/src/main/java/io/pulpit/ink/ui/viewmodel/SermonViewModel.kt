@@ -10,10 +10,11 @@ import io.pulpit.ink.data.db.AppDatabase
 import io.pulpit.ink.data.model.SermonJob
 import io.pulpit.ink.data.model.SermonSegment
 import io.pulpit.ink.data.repository.SermonRepository
-import io.pulpit.ink.data.repository.TranscriptionRunner
 import io.pulpit.ink.data.api.WhisperModelManager
 import io.pulpit.ink.data.api.WhisperModelConfig
+import io.pulpit.ink.data.api.WhisperOptions
 import io.pulpit.ink.ui.audio.AudioEngine
+import io.pulpit.ink.ui.audio.TranscriptionService
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import java.io.File
@@ -123,6 +124,9 @@ class SermonViewModel(
             .getBoolean("incremental_transcription", false)
     )
     
+    // Language Whisper is told to expect; see WhisperOptions for the values.
+    val transcriptionLanguage = MutableStateFlow(WhisperOptions.languageSetting(context))
+
     private val _downloadProgress = MutableStateFlow<Map<String, Int>>(emptyMap())
     val downloadProgress = _downloadProgress.asStateFlow()
 
@@ -142,7 +146,9 @@ class SermonViewModel(
         refreshWhisperStates()
         viewModelScope.launch {
             // Sweep any jobs left in `Transcribing` state from a previous app run —
-            // the transcription runner can't survive process death.
+            // the transcription runner can't survive process death. The repository
+            // makes this a once-per-process step, so recreating this ViewModel (rotation,
+            // returning to the app) leaves a running transcription alone.
             repository.resetStuckTranscribingJobs()
         }
         viewModelScope.launch {
@@ -249,6 +255,14 @@ class SermonViewModel(
         context.getSharedPreferences("whisper_prefs", Context.MODE_PRIVATE)
             .edit()
             .putBoolean("incremental_transcription", enabled)
+            .apply()
+    }
+
+    fun setTranscriptionLanguage(setting: String) {
+        transcriptionLanguage.value = setting
+        context.getSharedPreferences(WhisperOptions.PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(WhisperOptions.PREF_LANGUAGE, setting)
             .apply()
     }
 
@@ -447,8 +461,9 @@ class SermonViewModel(
             return
         }
         postUiEvent(context.getString(R.string.status_transcribing))
-        // Submit to the process-wide runner so the work survives ViewModel destruction.
-        TranscriptionRunner.submit(
+        // Runs on the process-wide runner, so the work survives ViewModel destruction,
+        // under a foreground service, so it also survives the app leaving the screen.
+        TranscriptionService.start(
             context = context,
             jobId = jobId,
             topicHint = themeHint,
@@ -471,6 +486,12 @@ class SermonViewModel(
     fun editSegment(segmentId: Int, newText: String) {
         viewModelScope.launch {
             repository.updateSegmentText(segmentId, newText)
+        }
+    }
+
+    fun renameSermon(jobId: String, newTitle: String) {
+        viewModelScope.launch {
+            repository.renameJob(jobId, newTitle)
         }
     }
 

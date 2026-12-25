@@ -38,13 +38,17 @@ object TranscriptionRunner {
      * Enqueue a transcription job. Returns immediately; the caller must not assume
      * completion timing. Uses the application context so callers (services, activities)
      * cannot accidentally pin themselves alive.
+     *
+     * @return the coroutine job, which completes when the transcription has finished,
+     *   failed or been cancelled. [io.pulpit.ink.ui.audio.TranscriptionService] joins
+     *   it to know how long to keep the process in the foreground.
      */
     fun submit(
         context: Context,
         jobId: String,
         topicHint: String? = null,
         modelKey: String
-    ) {
+    ): kotlinx.coroutines.Job {
         val appContext = context.applicationContext
         synchronized(this) {
             // Cancel any existing run if it is for the same job (safeguard)
@@ -68,7 +72,12 @@ object TranscriptionRunner {
                 } catch (t: Throwable) {
                     Log.e(TAG, "Transcription crashed for job $jobId", t)
                     withContext(NonCancellable) {
-                        repository.markJobFailed(jobId, t.localizedMessage ?: "Transcription crashed")
+                        // A cancellation's own message is coroutine-internal English
+                        // ("StandaloneCoroutine was cancelled"); show the app's wording.
+                        val message =
+                            if (t is kotlinx.coroutines.CancellationException) SermonRepository.cancelledMessage()
+                            else t.localizedMessage ?: "Transcription crashed"
+                        repository.markJobFailed(jobId, message)
                         // Backstop: if a Throwable escaped transcribeJob's own handler
                         // (e.g. failure during pre-flight, or an OOM inside that handler),
                         // make sure no stuck progress notification is left behind.
@@ -85,6 +94,7 @@ object TranscriptionRunner {
                 }
             }
         }
+        return coroutineJob
     }
 
     /**

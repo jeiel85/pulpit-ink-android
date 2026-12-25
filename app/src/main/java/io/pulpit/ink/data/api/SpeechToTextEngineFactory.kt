@@ -4,15 +4,15 @@ import android.content.Context
 import android.util.Log
 
 /**
- * Factory class to instantiate the appropriate SpeechToTextEngine
- * dynamically depending on the system's current state (model downloaded, JNI loaded).
+ * Resolves the on-device SpeechToTextEngine, after checking that the native library
+ * is loaded and the model is installed. Transcription never leaves the device.
  */
 object SpeechToTextEngineFactory {
     private const val TAG = "STTEngineFactory"
 
     /**
-     * Resolve the optimal engine: offline if the model is downloaded and JNI is available,
-     * otherwise fallback to online OpenAI Whisper API.
+     * Return the offline engine, or throw when the native library or the model is
+     * missing. There is no online fallback.
      */
     fun getEngine(context: Context, modelKey: String): SpeechToTextEngine {
         val config = WhisperModelConfig.fromKey(modelKey)
