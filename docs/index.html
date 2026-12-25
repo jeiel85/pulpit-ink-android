@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta name="description" content="Pulpit Ink — 설교를 녹음하면 AI가 자동으로 전사하고, 성경 구절을 정리하고, 아웃라인까지 만들어 주는 모바일 도구.">
+<meta name="description" content="Pulpit Ink — 설교를 녹음하면 기기 안에서 받아 적고, 성경 구절과 아웃라인을 정리해 주는 모바일 도구.">
 <meta name="theme-color" content="#0F1B36">
 
 <meta property="og:type" content="website">
 <meta property="og:title" content="Pulpit Ink — Sermons, transcribed in ink.">
-<meta property="og:description" content="설교를 녹음하면 AI가 자동으로 전사하고, 성경 구절을 정리하고, 아웃라인까지 만들어 줍니다.">
+<meta property="og:description" content="설교를 녹음하면 기기 안에서 받아 적고, 성경 구절과 아웃라인을 정리합니다.">
 <meta property="og:image" content="assets/feature.png">
 <meta property="og:url" content="https://jeiel85.github.io/pulpit-ink-android/">
 <meta name="twitter:card" content="summary_large_image">
@@ -466,7 +466,7 @@
         <h1 class="serif">Pulpit Ink</h1>
         <div class="rule"></div>
         <div class="tagline-en">Sermons, transcribed in ink.</div>
-        <div class="tagline-ko">설교를 녹음하면 AI가 글로, 성경 구절로, 아웃라인으로 옮겨 줍니다.</div>
+        <div class="tagline-ko">설교를 녹음하면 기기 안에서 글로, 성경 구절로, 아웃라인으로 옮겨 줍니다.</div>
         <div class="cta-row">
           <a class="btn btn-primary" href="https://github.com/jeiel85/pulpit-ink-android">
             <span>View on GitHub</span>
@@ -482,7 +482,7 @@
     <div class="container">
       <span class="eyebrow">Features</span>
       <h2 class="section-title">강단에서 문서까지, 한 흐름.</h2>
-      <p class="section-lead">탭 한 번으로 시작되는 녹음부터 마크다운 아웃라인까지 — 설교자가 직접 하던 반복 작업을 AI가 대신합니다.</p>
+      <p class="section-lead">탭 한 번으로 시작되는 녹음부터 마크다운 아웃라인까지 — 받아 적기와 정리가 모두 기기 안에서 이루어집니다.</p>
 
       <div class="feature-grid">
         <div class="feature-card">
@@ -492,23 +492,23 @@
         </div>
         <div class="feature-card">
           <div class="icon">✦</div>
-          <h3>AI 자동 전사</h3>
-          <p>OpenAI Whisper로 한국어·영어 설교를 정확히 옮깁니다. 인터넷 없이도 동작하는 단말 내 모델(tiny/base/small) 지원.</p>
+          <h3>기기 내 자동 전사</h3>
+          <p>기기에 내려받은 Whisper 모델(tiny/base/small)로 설교를 받아 적습니다. 모델을 받은 뒤에는 인터넷 없이 동작합니다.</p>
         </div>
         <div class="feature-card">
           <div class="icon">✝</div>
           <h3>성경 구절 정리</h3>
-          <p>Gemini AI가 본문 속 인용을 찾아 「창세기 1:1」 같은 표준 표기로 다듬고 볼드 처리합니다.</p>
+          <p>본문 속 한글 성경 인용을 찾아 「요한복음 3:16」 같은 표기로 다듬고 구절 목록을 만듭니다.</p>
         </div>
         <div class="feature-card">
           <div class="icon">≡</div>
           <h3>아웃라인 자동 생성</h3>
-          <p>서론·본론·결론·핵심 메시지·적용점까지 마크다운으로 정리. 언제든 재컴파일.</p>
+          <p>전사문에서 도입·본론·결론에 해당하는 문장을 뽑아 마크다운으로 정리. 고친 뒤 언제든 다시 생성.</p>
         </div>
         <div class="feature-card">
           <div class="icon">⌕</div>
           <h3>보관함 + 검색</h3>
-          <p>모든 설교를 단말 내부에 저장. 제목·본문·태그로 즉시 검색.</p>
+          <p>모든 설교를 단말 내부에 저장. 제목·요약·키워드로 검색.</p>
         </div>
         <div class="feature-card">
           <div class="icon">⇪</div>
@@ -530,17 +530,17 @@
         <div class="step">
           <div class="num">1</div>
           <h4>Record</h4>
-          <p>설교를 녹음합니다. 백그라운드 녹음은 없으며 사용자가 직접 시작·종료합니다.</p>
+          <p>설교를 녹음합니다. 사용자가 직접 시작·종료하며, 녹음 중에는 알림이 표시됩니다.</p>
         </div>
         <div class="step">
           <div class="num">2</div>
           <h4>Transcribe</h4>
-          <p>Whisper가 오디오를 텍스트로 옮깁니다. 클라우드 또는 로컬 모델 선택 가능.</p>
+          <p>기기 안의 Whisper 모델이 오디오를 텍스트로 옮깁니다. 음성은 기기 밖으로 나가지 않습니다.</p>
         </div>
         <div class="step">
           <div class="num">3</div>
           <h4>Refine</h4>
-          <p>Gemini가 성경 구절을 표준 표기로 다듬고 띄어쓰기를 교정합니다.</p>
+          <p>성경 구절을 표준 표기로 다듬고, 자주 틀리는 띄어쓰기를 규칙으로 교정합니다.</p>
         </div>
         <div class="step">
           <div class="num">4</div>
@@ -556,13 +556,13 @@
     <div class="container">
       <span class="eyebrow">Privacy</span>
       <h2 class="section-title">설교는 사적인 것이라야 합니다.</h2>
-      <p class="section-lead">Pulpit Ink는 분석 SDK·광고 SDK·계정 시스템을 일체 포함하지 않습니다. 모든 데이터는 기본적으로 단말 안에서만 흐릅니다.</p>
+      <p class="section-lead">Pulpit Ink는 분석 SDK·광고 SDK·계정 시스템을 일체 포함하지 않습니다. 녹음과 전사문은 단말 밖으로 나가지 않습니다.</p>
 
       <div class="privacy-block">
         <div class="label-art">
           <div class="privacy-seal">
             <div class="glyph">No Cloud</div>
-            <div class="text">By Default</div>
+            <div class="text">On Device</div>
           </div>
         </div>
         <ul>
@@ -570,8 +570,8 @@
           <li>회원가입·로그인·계정 시스템 없음</li>
           <li>광고 식별자(AAID)·위치·기기 ID 일체 수집 없음</li>
           <li>분석/크래시 SDK 미탑재</li>
-          <li>AI 기능 호출 시에만 사용자가 등록한 API 키로 OpenAI / Google에 HTTPS 전송</li>
-          <li>로컬 Whisper 모델 사용 시 전 과정 오프라인 가능</li>
+          <li>전사·요약·아웃라인 작성 모두 기기에서 처리, 외부 AI 서비스 호출 없음</li>
+          <li>인터넷은 Whisper 모델 파일을 내려받을 때만 사용, 그 뒤로는 전 과정 오프라인</li>
         </ul>
       </div>
     </div>

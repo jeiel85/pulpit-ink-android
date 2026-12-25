@@ -1,6 +1,6 @@
 {
   "name": "Pulpit Ink",
-  "description": "Mobile sermon transcription assistant with Room database, audio recording, and Gemini-powered proofreading and outline generation.",
+  "description": "Mobile sermon recorder that transcribes on-device with Whisper and builds a summary, scripture list and outline locally (Room database, no cloud AI).",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

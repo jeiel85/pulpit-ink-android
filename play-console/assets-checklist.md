@@ -17,10 +17,10 @@ Play Console 메인 스토어 등록정보에 업로드해야 할 이미지·동
 | # | 파일 | 화면 |
 |---|---|---|
 | 1 | `01-home-empty.png` | 빈 보관함 — "설교 보관함이 비어 있습니다" + 검색바 + 설교 녹음 CTA |
-| 2 | `02-whisper-manager.png` | OpenAI Whisper 모델 데스크 — Tiny / Base (사용 중) / Small 다운로드 UI |
+| 2 | `02-whisper-manager.png` | Whisper 모델 관리 — Tiny / Base (사용 중) / Small 다운로드 UI |
 | 3 | `03-recording-configure.png` | 설교 메타데이터 설정 — 제목·신학적 주제 입력 + 마이크 버튼 |
 | 4 | `04-recording-live.png` | 실시간 녹음 — 보라색 파형, 빨간 카운터 `00:02`, 취소/전사 요청 버튼 |
-| 5 | `05-after-record.png` | 보관함 with 설교 항목 — Gemini가 생성한 제목·요약·성경 구절 태그 + "전사 완료" 배지 |
+| 5 | `05-after-record.png` | 보관함 with 설교 항목 — 기기에서 만든 제목·요약·성경 구절 태그 + "전사 완료" 배지 |
 | 6 | `06-detail-brief.png` | 디테일 — 4탭(요약/전사 에디터/AI 개요서/AI 작업) + 추출된 성경 구절 + 오디오 플레이어 |
 | 7 | `07-detail-outline.png` | AI 아웃라인 — 이사야 40:31 인용 + 서론/본론 마크다운 |
 
