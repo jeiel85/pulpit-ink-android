@@ -78,7 +78,7 @@ AAB(Android App Bundle, Play Console 필수)는 다음 명령으로 생성한다
 
 ## 결정된 값
 
-- **개인정보처리방침 URL**: `https://jeiel85.github.io/pulput-ink-android/privacy-policy.html`
+- **개인정보처리방침 URL**: `https://jeiel85.github.io/pulpit-ink-android/privacy-policy.html`
   - 게시 방법은 [github-pages-setup.md](github-pages-setup.md) 참고. `docs/privacy-policy.html` 파일이 이미 준비됨.
 - **연락처 이메일**: `pedaiah85@gmail.com`
 - **앱 카테고리**: 도서/참고자료 (Books & Reference)

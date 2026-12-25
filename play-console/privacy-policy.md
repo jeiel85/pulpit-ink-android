@@ -75,4 +75,4 @@
 
 ---
 
-> **게시 안내**: 이 문서의 HTML 버전이 `docs/privacy-policy.html`에 있다. GitHub Pages를 활성화하면 `https://jeiel85.github.io/pulput-ink-android/privacy-policy.html`에서 접근 가능하다. 절차는 [github-pages-setup.md](github-pages-setup.md) 참고.
+> **게시 안내**: 이 문서의 HTML 버전이 `docs/privacy-policy.html`에 있다. GitHub Pages를 활성화하면 `https://jeiel85.github.io/pulpit-ink-android/privacy-policy.html`에서 접근 가능하다. 절차는 [github-pages-setup.md](github-pages-setup.md) 참고.
