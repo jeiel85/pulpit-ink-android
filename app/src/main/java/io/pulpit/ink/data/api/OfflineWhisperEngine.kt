@@ -4,6 +4,7 @@ import android.content.Context
 import android.util.Log
 import io.pulpit.ink.ui.audio.AudioDecoder
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import java.io.File
 import kotlin.coroutines.coroutineContext
 
@@ -20,6 +21,8 @@ class OfflineWhisperEngine(private val context: Context) : SpeechToTextEngine {
         modelKey: String,
         language: String,
         initialPrompt: String?,
+        onChunk: ((pcm: FloatArray, startSec: Double) -> Unit)?,
+        onSegments: ((List<TimedText>) -> Unit)?,
         onInferenceProgress: ((Int) -> Unit)?
     ): List<TimedText> {
         Log.i(TAG, "Starting offline transcription for ${audioFile.name} using model: $modelKey")
@@ -43,7 +46,6 @@ class OfflineWhisperEngine(private val context: Context) : SpeechToTextEngine {
         // The JNI layer runs whisper_full with no_context=true, so each chunk is decoded
         // independently and returns only its own segments — safe to call repeatedly.
         Log.d(TAG, "Initializing Whisper native context with model: ${modelFile.name}")
-        onInferenceProgress?.invoke(-1) // "decoding audio" stage hint
         onInferenceProgress?.invoke(-2) // "loading model" stage hint
         val contextPtr = WhisperLib.initContext(modelFile.absolutePath)
         if (contextPtr == 0L) {
@@ -65,8 +67,15 @@ class OfflineWhisperEngine(private val context: Context) : SpeechToTextEngine {
                 val chunkLenSec = chunkPcm.size / 16000.0
                 val chunkStartSec = (processedSec - chunkLenSec).coerceAtLeast(0.0)
 
-                val callback = onInferenceProgress?.let { sink ->
-                    object : WhisperLib.ProgressCallback {
+                onChunk?.invoke(chunkPcm, chunkStartSec)
+
+                val callback = object : WhisperLib.ProgressCallback {
+                        override fun isCancelled(): Boolean = !cc.isActive
+
+                        override fun onSegments(lines: ByteArray) {
+                            onSegments?.invoke(WhisperSegments.parse(lines, chunkStartSec))
+                        }
+
                         override fun onProgress(percent: Int) {
                             // Map this chunk's 0..100 onto the overall clip timeline so the
                             // notification progresses smoothly across the whole recording.
@@ -76,18 +85,21 @@ class OfflineWhisperEngine(private val context: Context) : SpeechToTextEngine {
                             } else {
                                 percent.coerceIn(0, 100)
                             }
-                            sink(overall)
+                            onInferenceProgress?.invoke(overall)
                         }
-                    }
                 }
 
                 // Whisper times are relative to this chunk; chunkStartSec shifts them
                 // onto the recording.
-                segments.addAll(
+                val found = try {
                     WhisperLib.transcribeTimed(
                         contextPtr, chunkPcm, effectiveLanguage, initialPrompt, chunkStartSec, callback
                     )
-                )
+                } catch (e: IllegalStateException) {
+                    cc.ensureActive() // stopped by the user, not a failure
+                    throw e
+                }
+                segments.addAll(found)
             }
             Log.i(TAG, "Offline transcription completed. Segments: ${segments.size}")
             // No segments means no speech was recognized (silent/very short clip);

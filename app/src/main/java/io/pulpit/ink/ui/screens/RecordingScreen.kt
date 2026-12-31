@@ -1,526 +1,242 @@
 package io.pulpit.ink.ui.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.pulpit.ink.R
-import io.pulpit.ink.ui.viewmodel.SermonViewModel
-import io.pulpit.ink.ui.theme.bounceClickable
+import io.pulpit.ink.data.voice.VoiceInk
+import io.pulpit.ink.data.voice.VoiceInkMaker
+import io.pulpit.ink.ink.InkMode
+import io.pulpit.ink.ink.LocalInk
+import io.pulpit.ink.ui.audio.AudioRecordingService.Trouble
+import io.pulpit.ink.ui.look.Ask
+import io.pulpit.ink.ui.look.HoldSeal
+import io.pulpit.ink.ui.look.Mark
+import io.pulpit.ink.ui.look.Paint
+import io.pulpit.ink.ui.look.Say
+import io.pulpit.ink.ui.look.Sign
+import io.pulpit.ink.ui.look.Stroke
+import io.pulpit.ink.ui.look.Type
+import io.pulpit.ink.ui.look.Word
+import io.pulpit.ink.ui.look.Write
+import io.pulpit.ink.ui.look.glassDrop
+import io.pulpit.ink.ui.look.press
+import kotlinx.coroutines.delay
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** 붓줄 한 줄에 담는 칸(20초). */
+private const val LINE = 400
+private const val SETTLE = 16
+
+/** 녹음하는 동안 화면이 알아야 하는 것. [voice]가 null이면 아직 시작 전이다. */
+class RecordingState(val on: Boolean, val seconds: Double, val voice: VoiceInkMaker?, val trouble: Trouble?, val title: String, val heard: String?)
+
+/**
+ * 목소리가 물에 떨어져 잉크로 번지고, 붓끝이 그 잉크를 모아 한 줄씩 받아 쓴다.
+ * 한 시간 넘게 켜 두므로 20초쯤 만지지 않으면 글자와 화면이 함께 어두워지고, 건드리면 돌아온다.
+ */
 @Composable
-fun RecordingScreen(
-    viewModel: SermonViewModel,
-    onNavigateBack: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val isRecording by viewModel.isRecording.collectAsState()
-    val recordingDuration by viewModel.recordingDurationSec.collectAsState()
+fun RecordingScreen(state: RecordingState, haptics: Boolean, onStart: (title: String, topic: String) -> Unit, onFinish: (title: String) -> Unit, onDiscard: () -> Unit, onBack: () -> Unit, onTitle: (String) -> Unit = {}) {
+    var title by rememberSaveable(state.on) { mutableStateOf(state.title) }
+    var topic by rememberSaveable { mutableStateOf("") }
+    var asking by remember { mutableStateOf(false) }
+    var touched by remember { mutableLongStateOf(0L) }
+    var resting by remember { mutableStateOf(false) }
+    val focus = LocalFocusManager.current
+    val scene = LocalInk.current
 
-    // Saveable: what was typed must outlive rotation and the activity being recreated
-    // while a recording is running.
-    var sermonTitle by rememberSaveable { mutableStateOf("") }
-    var sermonFocusTopic by rememberSaveable { mutableStateOf("") }
-    var showTranscribeConfirmDialog by remember { mutableStateOf(false) }
-    var showDiscardConfirmDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(state.on, touched) { resting = false; if (state.on) { delay(20_000); resting = true } }
+    if (state.on) KeepScreen(dark = resting)
+    LaunchedEffect(state.on, state.voice, state.trouble, resting) {
+        scene.maker = state.voice
+        scene.mode = if (state.on) InkMode.VOICE else InkMode.DRIP
+        scene.veil = if (state.trouble != null) 0.6f else if (state.on) 0f else 0.3f; scene.dim = if (resting) 0.62f else 1f; scene.fps = if (resting) 15 else if (state.on) 28 else 30
+    }
+    DisposableEffect(Unit) { onDispose { scene.penX = -1f; scene.dim = 1f; scene.maker = null } }
+    // 녹음 중에 뒤로 가도 녹음은 이어진다. 서재 아래의 방울로 다시 들어온다.
+    BackHandler { focus.clearFocus(); onBack() }
 
-    // Unified back behaviour for both the toolbar arrow and the system back
-    // gesture: while a recording is live, leaving silently throws away the
-    // capture, so step into a confirmation depth first instead of exiting.
-    val handleBack: () -> Unit = {
-        if (isRecording) {
-            showDiscardConfirmDialog = true
+    val calm by animateFloatAsState(if (resting) 0.34f else 1f, tween(if (resting) 2400 else 240), label = "calm")
+
+    BoxWithConstraints(Modifier.fillMaxSize().pointerInput(Unit) { awaitEachGesture { awaitPointerEvent(PointerEventPass.Initial); touched++ } }) {
+        val low = maxHeight < 480.dp; val narrow = maxWidth < 400.dp
+        val lineAt = if (low) 0.60f else 0.68f
+        // 지난 줄은 시계 위에 남은 자리만큼만 남긴다.
+        val room = ((maxHeight * (1 - lineAt) - 142.dp) / 39.dp).toInt().coerceIn(0, 4)
+        if (state.on) Lines(state, lineAt, room, resting, Modifier.fillMaxSize())
+
+        Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).alpha(calm), horizontalAlignment = Alignment.CenterHorizontally) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Mark(Sign.BACK, stringResource(R.string.back), onClick = onBack)
+                Spacer(Modifier.weight(1f))
+                if (state.on) Word(stringResource(R.string.recording_discard), color = Paint.soft) { asking = true }
+            }
+            if (state.on) {
+                Write(title, stringResource(R.string.recording_title_hint), Modifier.padding(horizontal = 40.dp).widthIn(max = 520.dp).fillMaxWidth(), Type.row, TextAlign.Center, onAction = { focus.clearFocus() }) { title = it; onTitle(it) }
+                AnimatedVisibility(state.trouble != null, enter = fadeIn(), exit = fadeOut()) {
+                    Say(stringResource(if (state.trouble == Trouble.MIC_LOST) R.string.recording_mic_lost else R.string.recording_mic_taken), Modifier.padding(horizontal = 34.dp, vertical = 12.dp).widthIn(max = 420.dp), Type.text, Paint.ivory, TextAlign.Center)
+                }
+            } else {
+                Spacer(Modifier.weight(if (low) 0.1f else 0.72f))
+                Write(title, stringResource(R.string.recording_title_hint), Modifier.padding(horizontal = 34.dp).widthIn(max = 560.dp).fillMaxWidth(), Type.display, TextAlign.Center, action = ImeAction.Next) { title = it }
+                Spacer(Modifier.height(10.dp))
+                Write(topic, stringResource(R.string.recording_topic_hint), Modifier.padding(horizontal = 44.dp).widthIn(max = 480.dp).fillMaxWidth(), Type.text.copy(color = Paint.soft), TextAlign.Center, onAction = { focus.clearFocus() }) { topic = it }
+            }
+            Spacer(Modifier.weight(1f))
+        }
+
+        if (state.on && state.heard != null) {
+            Say(state.heard, Modifier.align(Alignment.TopCenter).offset(y = maxHeight * (lineAt - 0.19f)).padding(horizontal = 34.dp).widthIn(max = 520.dp).alpha(calm * 0.86f), Type.text, align = TextAlign.Center, lines = 2)
+        }
+
+        if (state.on) {
+            Row(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(start = 28.dp, end = 18.dp, bottom = if (low) 4.dp else 18.dp).widthIn(max = 720.dp).fillMaxWidth().alpha(calm), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+                val spoken = spokenTime(state.seconds)
+                Say(clock(state.seconds), Modifier.clearAndSetSemantics { contentDescription = spoken }, Type.clock)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Say(stringResource(R.string.recording_hold), style = Type.small, align = TextAlign.End, modifier = Modifier.padding(start = 10.dp).widthIn(max = if (narrow) 76.dp else 110.dp))
+                    HoldSeal(stringResource(R.string.recording_finish), haptics = haptics) { onFinish(title) }
+                }
+            }
         } else {
-            onNavigateBack()
-        }
-    }
-
-    // Intercept system back only while recording; otherwise let NavHost pop
-    // this screen normally back to Home.
-    BackHandler(enabled = isRecording) {
-        showDiscardConfirmDialog = true
-    }
-
-    // Elegant Dark Theme Palette
-    val deepInk = Color(0xFFE6E1E5)
-    val parchmentBackground = Color(0xFF1C1B1F)
-    val primaryEmerald = Color(0xFFD0BCFF)
-    val recordingRed = Color(0xFFFF5252)
-    val softSlate = Color(0xFFCAC4D0)
-
-    // Pulsating animation scale for mic icon
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = if (isRecording) 1.25f else 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "scale"
-    )
-
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.recording_screen_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = deepInk
-                    )
-                },
-                navigationIcon = {
-                    IconButton(onClick = handleBack) {
-                        Icon(
-                            imageVector = Icons.Default.ArrowBack,
-                            contentDescription = null,
-                            tint = deepInk
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = parchmentBackground)
-            )
-        },
-        containerColor = parchmentBackground
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .padding(innerPadding)
-                .fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween
-            ) {
-                // Info Section
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.weight(1f, fill = false)
-                ) {
-                    Text(
-                        text = if (isRecording) stringResource(R.string.recording_status_recording) else stringResource(R.string.recording_status_configure),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = if (isRecording) recordingRed else deepInk,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = if (isRecording) stringResource(R.string.recording_mic_live) else stringResource(R.string.recording_configure_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = softSlate,
-                        modifier = Modifier.padding(top = 4.dp),
-                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                    )
-                }
-
-                // Interactive Forms (Shown only when not active recording)
-                Crossfade(targetState = isRecording, label = "forms") { recordingState ->
-                    if (!recordingState) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(16.dp)
-                        ) {
-                            OutlinedTextField(
-                                value = sermonTitle,
-                                onValueChange = { sermonTitle = it },
-                                label = { Text(stringResource(R.string.sermon_title_label)) },
-                                placeholder = { Text(stringResource(R.string.sermon_title_placeholder)) },
-                                maxLines = 1,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("sermon_title_input"),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = deepInk,
-                                    unfocusedTextColor = deepInk,
-                                    focusedBorderColor = primaryEmerald,
-                                    unfocusedBorderColor = Color(0xFF49454F),
-                                    focusedContainerColor = Color(0xFF2B2930),
-                                    unfocusedContainerColor = Color(0xFF2B2930),
-                                    focusedLabelColor = primaryEmerald,
-                                    unfocusedLabelColor = softSlate,
-                                    focusedPlaceholderColor = softSlate,
-                                    unfocusedPlaceholderColor = softSlate
-                                )
-                            )
-
-                            OutlinedTextField(
-                                value = sermonFocusTopic,
-                                onValueChange = { sermonFocusTopic = it },
-                                label = { Text(stringResource(R.string.sermon_topic_label)) },
-                                placeholder = { Text(stringResource(R.string.sermon_topic_placeholder)) },
-                                maxLines = 1,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("sermon_topic_input"),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedTextColor = deepInk,
-                                    unfocusedTextColor = deepInk,
-                                    focusedBorderColor = primaryEmerald,
-                                    unfocusedBorderColor = Color(0xFF49454F),
-                                    focusedContainerColor = Color(0xFF2B2930),
-                                    unfocusedContainerColor = Color(0xFF2B2930),
-                                    focusedLabelColor = primaryEmerald,
-                                    unfocusedLabelColor = softSlate,
-                                    focusedPlaceholderColor = softSlate,
-                                    unfocusedPlaceholderColor = softSlate
-                                )
-                            )
-                        }
-                    } else {
-                        // Display visual real-time waveform bars during recording
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(120.dp)
-                                .padding(vertical = 12.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            AnimatedWaveform()
-                        }
-                    }
-                }
-
-                // Time Indicator Section
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(vertical = 16.dp)
-                ) {
-                    Text(
-                        text = formatDuration(recordingDuration),
-                        style = MaterialTheme.typography.displayMedium,
-                        fontWeight = FontWeight.Light,
-                        color = if (isRecording) recordingRed else deepInk,
-                        modifier = Modifier.testTag("recording_time_text")
-                    )
-                    
-                    if (isRecording) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.padding(top = 4.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(recordingRed)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.rec_live),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = recordingRed
-                            )
-                        }
-                    }
-                }
-
-                // Call To Action (Trigger Microphone Controls)
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(bottom = 16.dp)
-                ) {
-                    if (!isRecording) {
-                        // Outer ring of start record
-                        Box(
-                            modifier = Modifier
-                                .size(92.dp)
-                                .clip(CircleShape)
-                                .background(primaryEmerald.copy(alpha = 0.15f))
-                                .bounceClickable { viewModel.startRecording(sermonTitle, sermonFocusTopic) }
-                                .testTag("mic_trigger_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(72.dp)
-                                    .clip(CircleShape)
-                                    .background(primaryEmerald),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Mic,
-                                    contentDescription = null,
-                                    tint = Color(0xFF381E72),
-                                    modifier = Modifier.size(36.dp)
-                                )
-                            }
-                        }
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = stringResource(R.string.tap_to_start_recording),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = softSlate,
-                            fontWeight = FontWeight.Medium
-                        )
-                    } else {
-                        // Recording controllers
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            // Cancel / trash button
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                FloatingActionButton(
-                                    onClick = {
-                                        viewModel.cancelRecording()
-                                        onNavigateBack()
-                                    },
-                                    containerColor = Color(0xFF49454F),
-                                    contentColor = Color(0xFFE6E1E5),
-                                    shape = CircleShape,
-                                    modifier = Modifier.size(56.dp).testTag("cancel_mic_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = null
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = stringResource(R.string.discard),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = softSlate
-                                )
-                            }
-
-                            // Big stop button with pulsing effect
-                            Box(
-                                modifier = Modifier
-                                    .size(100.dp)
-                                    .scale(pulseScale),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(86.dp)
-                                        .clip(CircleShape)
-                                        .background(recordingRed.copy(alpha = 0.2f))
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .size(68.dp)
-                                        .clip(CircleShape)
-                                        .background(recordingRed)
-                                        .bounceClickable {
-                                            viewModel.stopRecordingAndSave(sermonTitle, sermonFocusTopic)
-                                            onNavigateBack()
-                                        }
-                                        .testTag("stop_mic_button"),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Stop,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
-                            }
-
-                            // Complete / Transcribe immediately
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                FloatingActionButton(
-                                    onClick = {
-                                        showTranscribeConfirmDialog = true
-                                    },
-                                    containerColor = primaryEmerald,
-                                    contentColor = Color(0xFF381E72),
-                                    shape = CircleShape,
-                                    modifier = Modifier.size(56.dp).testTag("save_mic_button")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null
-                                    )
-                                }
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = stringResource(R.string.transcribe),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = softSlate
-                                )
-                            }
-                        }
-                    }
-                }
+            val swell by rememberInfiniteTransition(label = "drop").animateFloat(0.96f, 1.05f, infiniteRepeatable(tween(1700, easing = LinearEasing), RepeatMode.Reverse), label = "swell")
+            Column(Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(bottom = if (low) 4.dp else 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                val label = stringResource(R.string.recording_start)
+                Canvas(Modifier.press { focus.clearFocus(); onStart(title, topic) }.semantics { contentDescription = label }.padding(14.dp).size(if (low) 48.dp else 74.dp, if (low) 66.dp else 102.dp)) { glassDrop(Paint.red, swell) }
+                Say(label, Modifier.clearAndSetSemantics {}, Type.small)
             }
         }
     }
 
-    if (showTranscribeConfirmDialog) {
-        val isKo = java.util.Locale.getDefault().language == "ko"
-        AlertDialog(
-            onDismissRequest = { showTranscribeConfirmDialog = false },
-            title = {
-                Text(
-                    text = if (isKo) "녹음 완료 및 전사 시작" else "Complete & Transcribe",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = if (isKo) {
-                        "동시에 진행할 수 없으므로 현재 녹음을 완료하고 전사를 시작하시겠습니까?"
-                    } else {
-                        "Do you want to stop the recording and start transcribing now? Recording and transcription cannot run simultaneously."
-                    },
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showTranscribeConfirmDialog = false
-                        viewModel.stopRecordingAndSave(sermonTitle, sermonFocusTopic)
-                        onNavigateBack()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = primaryEmerald)
-                ) {
-                    Text(
-                        text = if (isKo) "종료 후 전사" else "Stop & Transcribe",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color(0xFF381E72)
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showTranscribeConfirmDialog = false }) {
-                    Text(
-                        text = if (isKo) "취소" else "Cancel",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
-            }
-        )
-    }
+    if (asking) Ask(
+        stringResource(R.string.recording_discard_ask), stringResource(R.string.recording_discard_body, clock(state.seconds)),
+        yes = stringResource(R.string.recording_discard), no = stringResource(R.string.recording_keep), danger = true, onNo = { asking = false },
+    ) { asking = false; onDiscard() }
+}
 
-    if (showDiscardConfirmDialog) {
-        val isKo = java.util.Locale.getDefault().language == "ko"
-        AlertDialog(
-            onDismissRequest = { showDiscardConfirmDialog = false },
-            title = {
-                Text(
-                    text = if (isKo) "녹음을 취소할까요?" else "Discard recording?",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Text(
-                    text = if (isKo) {
-                        "지금 나가면 진행 중인 녹음이 저장되지 않고 삭제됩니다."
-                    } else {
-                        "Leaving now discards the recording in progress — it will not be saved."
-                    },
-                    style = MaterialTheme.typography.bodyMedium
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        showDiscardConfirmDialog = false
-                        viewModel.cancelRecording()
-                        onNavigateBack()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFFF5252))
-                ) {
-                    Text(
-                        text = if (isKo) "삭제하고 나가기" else "Discard & Leave",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = Color.White
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDiscardConfirmDialog = false }) {
-                    Text(
-                        text = if (isKo) "계속 녹음" else "Keep Recording",
-                        style = MaterialTheme.typography.labelLarge
-                    )
-                }
+/** 지금 쓰는 줄과, 다 쓰고 물속으로 가라앉는 줄들. */
+@Composable
+private fun Lines(state: RecordingState, lineAt: Float, keep: Int, resting: Boolean, modifier: Modifier) {
+    val scene = LocalInk.current
+    var beat by remember { mutableIntStateOf(0) }
+    val voice = state.voice
+    LaunchedEffect(voice, resting) { while (voice != null) { delay(if (resting) 100 else 45); beat++ } }
+    BoxWithConstraints(modifier) {
+        val done = remember(voice, maxWidth, maxHeight) { HashMap<Int, Stroke>() }
+        Canvas(Modifier.fillMaxSize()) {
+            beat
+            val side = maxOf(size.width * 0.07f, (size.width - 900.dp.toPx()) / 2)
+            val base = size.height * lineAt
+            val tall = 58.dp.toPx(); val gap = 39.dp.toPx(); val thick = 13.dp.toPx()
+            val box = Rect(side, -tall / 2, size.width - side, tall / 2)
+            val ink = voice?.snapshot() ?: VoiceInk(ByteArray(0))
+            val row = ink.size / LINE; val into = ink.size % LINE
+            // 새 줄로 넘어가면 앞줄들이 0.8초에 걸쳐 한 칸씩 가라앉는다.
+            val moved = if (row == 0) 1f else (into / SETTLE.toFloat()).coerceAtMost(1f).let { it * it * (3 - 2 * it) }
+            for (k in 1..minOf(keep, row)) {
+                val at = row - k
+                val line = done.getOrPut(at) { Stroke(ink, at * LINE, LINE, box, thick) }
+                val deep = k - 1 + moved
+                translate(top = base + gap * deep) { line.draw(this, FADES[minOf(k - 1, FADES.lastIndex)].let { a -> a + (FADES[minOf(k, FADES.lastIndex)] - a) * moved }) }
             }
-        )
+            done.keys.removeAll { it < row - keep - 1 }
+            val now = Stroke(ink, row * LINE, LINE, box, thick)
+            translate(top = base) { now.draw(this); tip(now.tip) }
+            scene.penX = now.tip.x / size.width; scene.penY = (base + now.tip.y) / size.height
+        }
     }
 }
 
-/**
- * Custom styled animated Canvas vector drawing to draw real-looking audio waveform lines
- */
+private val FADES = floatArrayOf(1f, 0.44f, 0.27f, 0.15f, 0.07f)
+
+/** 붓끝에 맺힌 금빛. */
+internal fun DrawScope.tip(at: Offset, strength: Float = 1f) {
+    val r = 26.dp.toPx()
+    drawCircle(Brush.radialGradient(listOf(Paint.gold.copy(alpha = 0.40f * strength), Color.Transparent), at, r), r, at)
+    drawCircle(Color(0xFFFFE9BF).copy(alpha = strength), 2.6.dp.toPx(), at)
+}
+
+/** 화면을 켜 두고, 아무도 만지지 않는 동안에는 예배당에서 눈부시지 않게 밝기를 낮춘다. */
 @Composable
-fun AnimatedWaveform() {
-    val emerald = Color(0xFFD0BCFF)
-    val heights = listOf(15f, 45f, 25f, 75f, 10f, 60f, 35f, 90f, 20f, 70f, 40f, 85f, 15f, 50f, 30f)
-    val infiniteTransition = rememberInfiniteTransition(label = "waveform")
-    
-    val phaseShift by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "phase"
-    )
-
-    Canvas(modifier = Modifier.fillMaxSize()) {
-        val width = size.width
-        val height = size.height
-        val midY = height / 2f
-        val numBars = heights.size
-        val barGap = 12f
-        val barWidth = (width - (numBars - 1) * barGap) / numBars
-
-        for (i in 0 until numBars) {
-            // Apply sine wave transformation based on index and phaseShift to animate height beautifully
-            val angleRadians = Math.toRadians((i * (360f / numBars) + phaseShift).toDouble())
-            val baseFactor = heights[i] / 100f
-            val modulation = (Math.sin(angleRadians).toFloat() + 1f) / 2f // normalize to 0..1
-            val activeHeight = height * 0.8f * baseFactor * (0.4f + 0.6f * modulation)
-
-            val x = i * (barWidth + barGap)
-            val startY = midY - (activeHeight / 2f)
-            val endY = midY + (activeHeight / 2f)
-
-            drawLine(
-                color = emerald,
-                start = androidx.compose.ui.geometry.Offset(x, startY),
-                end = androidx.compose.ui.geometry.Offset(x, endY),
-                strokeWidth = barWidth,
-                cap = androidx.compose.ui.graphics.StrokeCap.Round
-            )
-        }
+private fun KeepScreen(dark: Boolean) {
+    val window = (LocalContext.current as? android.app.Activity)?.window ?: return
+    DisposableEffect(window) {
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
+    DisposableEffect(window, dark) {
+        fun light(value: Float) { window.attributes = window.attributes.apply { screenBrightness = value } }
+        if (dark) {
+            val now = android.provider.Settings.System.getInt(window.context.contentResolver, android.provider.Settings.System.SCREEN_BRIGHTNESS, 255) / 255f
+            if (now > DARK) light(DARK)
+        }
+        onDispose { light(android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) }
+    }
+}
+
+private const val DARK = 0.09f
+
+fun clock(seconds: Double): String {
+    val s = seconds.toLong().coerceAtLeast(0)
+    return if (s >= 3600) "%d:%02d:%02d".format(java.util.Locale.ROOT, s / 3600, s / 60 % 60, s % 60) else "%d:%02d".format(java.util.Locale.ROOT, s / 60, s % 60)
+}
+
+@Composable
+fun spokenTime(seconds: Double): String {
+    val s = seconds.toInt().coerceAtLeast(0)
+    return if (s >= 3600) stringResource(R.string.time_hours, s / 3600, s / 60 % 60) else if (s >= 60) stringResource(R.string.time_minutes, s / 60) else stringResource(R.string.time_seconds, s)
 }

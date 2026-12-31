@@ -1,143 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Pulpit Ink</string>
-    <string name="app_title">Pulpit Ink</string>
-    <string name="app_subtitle">모바일 설교 비서 및 필기/요약 도구</string>
-    <string name="record_sermon">설교 녹음</string>
-    <string name="search_placeholder">설교, 성경 구절 또는 태그 검색...</string>
-    <string name="empty_pulpit_title">설교 보관함이 비어 있습니다</string>
-    <string name="empty_search_title">일치하는 설교가 없습니다</string>
-    <string name="empty_pulpit_desc">아래의 \'설교 녹음\' 버튼을 눌러 설교 음성을 기록하고, 성경 구절을 분석하며, 설교 개요서 생성을 시작해 보세요.</string>
-    <string name="empty_search_desc">검색어 나 키워드를 변경하여 녹음 및 필기된 노트를 다시 찾아보세요.</string>
-    <string name="delete_dialog_title">설교 기록을 삭제하시겠습니까?</string>
-    <string name="delete_dialog_desc">\'%1$s\' 설교를 삭제하시겠습니까? 이 작업은 되돌릴 수 없으며, 녹음 파일 및 관련된 모든 초안, 요약본, 설교 개요서가 함께 삭제됩니다.</string>
-    <string name="delete">삭제</string>
-    <string name="cancel">취소</string>
-    
-    <!-- Status Badges -->
-    <string name="status_recording">녹음 중</string>
-    <string name="status_transcribing">필기 분석 중</string>
-    <string name="status_done">필기 완료</string>
-    <string name="status_failed">오류</string>
-    <string name="status_queue">대기 중</string>
-    
-    <!-- Recording Screen -->
-    <string name="recording_screen_title">설교 목소리 녹음</string>
-    <string name="recording_status_recording">설교 음성 녹음 중...</string>
-    <string name="recording_status_configure">설교 메타데이터 설정</string>
-    <string name="recording_mic_live">마이크가 켜져 있습니다. 은혜로운 말씀을 자유롭게 전하세요.</string>
-    <string name="recording_configure_desc">설교 제목을 입력해 주세요. 아래에 적은 주제어와 이름은 음성 인식 엔진에 힌트로 전달되어, 해당 단어를 바르게 받아 적는 데 도움이 될 수 있습니다.</string>
-    <string name="sermon_title_label">설교 제목</string>
-    <string name="sermon_title_placeholder">예: 참된 안식과 구원의 확신</string>
-    <string name="sermon_topic_label">주제어·이름 (선택, 인식 힌트)</string>
-    <string name="sermon_topic_placeholder">예: 은혜, 용서, 탕자의 비유, 믿음...</string>
-    <string name="tap_to_start_recording">터치하여 설교 녹음을 시작합니다</string>
-    <string name="discard">취소</string>
-    <string name="transcribe">필기 시작</string>
-    <string name="rec_live">실시간 녹음 중 (HD-마이크)</string>
-    <string name="mic_error">마이크 캘리브레이션에 실패했습니다. 권한 설정을 확인하세요.</string>
-    <string name="rec_saved">녹음이 저장되었습니다. 필기를 시작합니다...</string>
-    <string name="rec_complete">설교 필기 및 동기화가 완료되었습니다!</string>
-    <string name="rec_removed">설교 기록이 보관함에서 제거되었습니다.</string>
-    <string name="transcription_failed">필기 노트 작성에 실패했습니다. 로컬 모델 또는 기기 용량을 확인해 주세요.</string>
-    <string name="toast_proofreading">필기 노트를 정리하고 있습니다…</string>
-    <string name="toast_proofread_success">필기 노트 정리가 완료되었습니다.</string>
-    <string name="toast_proofread_failed">정리에 실패했습니다. 다시 시도해 주세요.</string>
-    <string name="toast_outline_compiling">마크다운 개요서를 컴파일하는 중입니다...</string>
-    <string name="toast_outline_success">설교 개요서 컴파일을 완료했습니다!</string>
-    <string name="toast_outline_failed">개요 생성에 실패했습니다. 다시 시도해 주세요.</string>
-
-    <!-- Detail Screen -->
-    <string name="tab_brief">요약</string>
-    <string name="tab_transcript">필기 노트</string>
-    <string name="tab_outline">개요서</string>
-    <string name="tab_actions">도구</string>
-    <string name="sermon_metadata_title">설교 상세 정보</string>
-    <string name="metadata_length">길이</string>
-    <string name="metadata_date">녹음 일시</string>
-    <string name="scriptural_badges">추출된 성경 구절:</string>
-    <string name="live_recording_file">설교 오디오 파일</string>
-    <string name="audio_source_ok">오디오 파일 확인 완료!</string>
-    <string name="audio_source_error">캐시된 오디오 파일을 찾을 수 없습니다.</string>
-    <string name="executive_review_title">설교 핵심 요약서</string>
-    <string name="summary_compiling">요약서를 작성하는 중입니다... 필기 작업이 정상적으로 끝났는지 확인하세요.</string>
-    
-    <!-- Transcript Tab -->
-    <string name="aligning_records">번역 인덱스 레코드를 정렬하는 중입니다...</string>
-    <string name="no_transcript">필기된 기록이 없습니다. 먼저 설교를 녹음해 보세요.</string>
-    <string name="edit_segment_title">필기 문장 수정</string>
-    <string name="save_modifications">변경 사항 저장</string>
-    <string name="dismiss">닫기</string>
-    <string name="speaker_default">설교자</string>
-    <string name="tap_to_edit">문장 블록을 탭하여 직접 텍스트를 편집합니다</string>
-    
-    <!-- Outline Tab -->
-    <string name="homiletics_draft_title">강해 연구용 개요서</string>
-    <string name="re_compile">다시 컴파일</string>
-    <string name="no_outline">작성된 개요가 없습니다. \'다시 컴파일\'을 눌러 생성을 시작하세요.</string>
-    
-    <!-- Actions Tab -->
-    <string name="ai_ops_title">설교 가공 작업대</string>
-    <string name="theological_proofreading_title">신학 문맥 맞춤법 교정</string>
-    <string name="theological_proofreading_desc">반복된 군말을 걷어 내고 자주 틀리는 띄어쓰기와 맞춤법을 고치며, “3장 16절”처럼 말한 성경 구절을 3:16 형식으로 바꿉니다.</string>
-    <string name="recompile_outline_title">설교 개요서 재생성</string>
-    <string name="recompile_outline_desc">직접 고친 내용을 포함해 지금의 필기 노트로 요약과 개요를 다시 만듭니다.</string>
-    <string name="exports_channels_title">공유 및 내보내기</string>
-    <string name="copy_transcript">필기 노트 복사</string>
-    <string name="copy_outline">개요 마크다운 복사</string>
-    <string name="share_package">설교 종합 패키지 공유</string>
-    <string name="copied_toast">%1$s 클립보드에 복사되었습니다!</string>
-
-    <!-- Whisper Manager -->
-    <string name="whisper_manager_title">필기 엔진 모델 설정</string>
-    <string name="storage_used">로컬 저장소 사용량:</string>
-    <string name="model_tiny_title">Whisper Tiny (초경량 모델)</string>
-    <string name="model_tiny_desc">가장 빠름, 비교적 낮은 정확도. 저장 공간이 부족하거나 사양이 낮은 기기 권장.</string>
-    <string name="model_base_title">Whisper Base (표준형 모델)</string>
-    <string name="model_base_desc">빠름, 표준적인 정확도. 일반적인 설교 환경에서 가장 무난하게 추천.</string>
-    <string name="model_small_title">Whisper Small (고정밀 모델)</string>
-    <string name="model_small_desc">느림, 매우 뛰어난 정확도. 세밀한 설교 필기 및 신학 주석 분석 시 추천.</string>
-    <string name="not_downloaded">미설치</string>
-    <string name="downloading">다운로드 중 (%1$d%%)</string>
-    <string name="downloaded">설치 완료</string>
-    <string name="download_button">모델 설치 (%1$s)</string>
-    <string name="delete_button">모델 파일 삭제</string>
-    <string name="selected_label">사용 중</string>
-    <string name="select_label">선택</string>
-    <string name="whisper_info">모델을 한 번만 다운로드하면 이후 모든 녹음의 필기 작성, 요약, 개요 작성이 인터넷 연결 없이 기기에서 직접 처리됩니다.</string>
-    <string name="whisper_info_aikey">모든 기능은 기기 내에서 완전 오프라인으로 동작합니다.</string>
-    <string name="toast_download_start">Whisper %1$s 모델 다운로드를 시작합니다...</string>
-    <string name="toast_download_success">Whisper %1$s 모델 다운로드가 성공적으로 완료되었습니다!</string>
-    <string name="toast_download_failed">모델 다운로드에 실패했습니다. 인터넷 상태를 확인해 주세요.</string>
-    <string name="toast_delete_success">저장 용량 확보를 위해 Whisper %1$s 모델을 제거했습니다.</string>
-    
-    <!-- Audio Import Strings -->
-    <string name="import_audio">오디오 파일 가져오기</string>
-    <string name="toast_import_success">설교 파일 가져오기 완료: %1$s</string>
-    <string name="toast_import_failed">오디오 파일을 가져오지 못했습니다.</string>
-
-    <!-- 온보딩 -->
-    <string name="onboarding_offline_badge">100% 오프라인</string>
-    <string name="onboarding_welcome_title">설교를 내 기기 안에서\n안전하게 텍스트로</string>
-    <string name="onboarding_welcome_body">Pulpit Ink는 녹음을 이 휴대폰 안에서만 필기로 옮깁니다. 어디에도 업로드되지 않아 설교는 온전히 내 것으로 남습니다.</string>
-    <string name="onboarding_model_section_title">필기 모델 준비</string>
-    <string name="onboarding_model_intro">필기를 시작하려면 기본 모델을 한 번 받아야 해요.</string>
-    <string name="onboarding_model_downloading">필기 모델을 받는 중이에요…</string>
-    <string name="onboarding_model_ready">필기 모델이 준비됐어요</string>
-    <string name="onboarding_download">기본 모델 다운로드</string>
-    <string name="onboarding_wifi_note">모델 용량은 약 142MB입니다. 첫 다운로드는 Wi-Fi를 권장하며, 한 번만 받으면 됩니다.</string>
-    <string name="onboarding_model_choice_note">더 가볍거나 더 정확한 모델이 필요하면 설정에서 언제든 바꿀 수 있어요.</string>
-    <string name="onboarding_start">시작하기</string>
-    <string name="onboarding_skip">나중에 설정하기</string>
-    <string name="mic_permission_required">설교를 녹음하려면 마이크 권한이 필요합니다.</string>
-    <string name="rename_sermon">제목 수정</string>
-    <string name="share_chooser_title">설교 노트 공유</string>
-    <string name="share_section_summary">요약</string>
-    <string name="share_section_outline">개요</string>
-    <string name="share_section_transcript">필기 노트</string>
-    <string name="transcription_language_title">설교 언어</string>
-    <string name="transcription_language_desc">음성 인식 엔진이 받아 적을 언어입니다. 이후에 필기하는 녹음부터 적용됩니다.</string>
-    <string name="transcription_language_device">기기 언어와 같게</string>
-    <string name="transcription_language_korean">한국어</string>
-    <string name="transcription_language_english">영어</string>
-    <string name="transcription_language_auto">자동 감지</string>
+    <string name="untitled">제목 없는 설교</string>
+    <string name="pattern_month">yyyy년 M월</string>
+    <string name="pattern_day">M월 d일 EEEE</string>
+    <string name="percent">%1$d%%</string>
+    <string name="time_hours">%1$d시간 %2$d분</string>
+    <string name="time_minutes">%1$d분</string>
+    <string name="time_seconds">%1$d초</string>
+    <string name="back">뒤로</string>
+    <string name="more">더 보기</string>
+    <string name="clear">지우기</string>
+    <string name="cancel">그만두기</string>
+    <string name="save">저장</string>
+    <string name="stop">멈추기</string>
+    <string name="delete">지우기</string>
+    <string name="keep">그대로 두기</string>
+    <string name="rename">제목 고치기</string>
+    <string name="share">공유하기</string>
+    <string name="on">켬</string>
+    <string name="off">끔</string>
+    <string name="play">듣기</string>
+    <string name="pause">멈춤</string>
+    <string name="fix">고치기</string>
+    <string name="settings">설정</string>
+    <string name="summary">요약</string>
+    <!-- 서재 -->
+    <string name="shelf_search">찾기</string>
+    <string name="shelf_search_hint">제목, 구절, 본문에서 찾기</string>
+    <string name="shelf_import">녹음 파일 가져오기</string>
+    <string name="shelf_importing">파일을 가져오고 있어요</string>
+    <string name="shelf_record">설교 녹음</string>
+    <string name="shelf_recording_now">녹음 중</string>
+    <string name="shelf_writing">글로 옮기는 중 %1$d%%</string>
+    <string name="shelf_waiting">아직 글로 옮기지 않았어요</string>
+    <string name="shelf_failed">글로 옮기지 못했어요</string>
+    <string name="shelf_empty">아직 설교가 없어요</string>
+    <string name="shelf_empty_body">아래 방울을 누르면 녹음 화면이 열려요. 이미 녹음해 둔 파일은 위의 가져오기로 넣을 수 있어요.</string>
+    <string name="shelf_not_found">찾는 설교가 없어요</string>
+    <string name="shelf_not_found_body">제목, 성경 구절, 본문에 들어 있는 말로 찾아요.</string>
+    <!-- 녹음 -->
+    <string name="recording_title_hint">설교 제목</string>
+    <string name="recording_topic_hint">주제어나 이름 (받아 적을 때 참고해요)</string>
+    <string name="recording_start">녹음 시작</string>
+    <string name="recording_finish">녹음 마치기</string>
+    <string name="recording_hold">길게 눌러 마치기</string>
+    <string name="recording_discard">버리기</string>
+    <string name="recording_keep">계속 녹음하기</string>
+    <string name="recording_discard_ask">이 녹음을 버릴까요?</string>
+    <string name="recording_discard_body">지금까지 녹음한 %1$s이 사라지고 되돌릴 수 없어요.</string>
+    <string name="recording_mic_taken">통화나 다른 앱이 마이크를 쓰고 있어서 소리가 들어오지 않아요. 끝나면 이어서 녹음해요.</string>
+    <string name="recording_mic_lost">마이크가 끊겼어요. 다시 잡는 중이에요. 여기까지는 저장돼 있어요.</string>
+    <string name="recording_on">녹음하고 있어요</string>
+    <string name="recording_silent">소리가 들어오지 않아요</string>
+    <string name="recording_saving">녹음을 저장하고 있어요</string>
+    <string name="recording_ended">녹음을 마쳤어요</string>
+    <string name="note_storage_full">저장 공간이 모자라 여기까지 저장하고 마쳤어요.</string>
+    <string name="note_broken">녹음 장치에 문제가 생겨 여기까지 저장하고 마쳤어요.</string>
+    <string name="note_cut_off">녹음이 도중에 끊겼어요. 끊기기 전까지는 모두 저장했어요.</string>
+    <!-- 글로 옮기기 -->
+    <string name="writing_queued">차례를 기다리고 있어요</string>
+    <string name="writing_opening">모델을 여는 중이에요</string>
+    <string name="writing_writing">글로 옮기고 있어요</string>
+    <string name="writing_sorting">구절과 개요를 정리하고 있어요</string>
+    <string name="writing_leave">다른 앱을 써도 계속돼요</string>
+    <string name="writing_done">글로 다 옮겼어요</string>
+    <string name="writing_service">설교를 글로 옮기고 있어요</string>
+    <string name="writing_service_desc">다른 앱을 쓰는 동안에도 계속돼요</string>
+    <string name="silent_body">아직 글로 옮기지 않은 녹음이에요.</string>
+    <string name="silent_start">글로 옮기기</string>
+    <string name="silent_no_model">글로 옮기려면 받아 적는 모델을 한 번 받아야 해요.</string>
+    <string name="silent_get_model">모델 받으러 가기</string>
+    <!-- 읽기 -->
+    <string name="tab_body">본문</string>
+    <string name="tab_outline">개요</string>
+    <string name="outline_empty">아직 개요가 없어요. 더 보기에서 만들 수 있어요.</string>
+    <string name="choose_sentence">문장 고르기</string>
+    <string name="listen_here">여기부터 듣기</string>
+    <string name="player_position">듣는 자리</string>
+    <string name="copy_body">본문 복사하기</string>
+    <string name="copy_outline">개요 복사하기</string>
+    <string name="tidy">본문 다듬기</string>
+    <string name="tidy_body">되풀이된 군말을 빼고, 띄어쓰기와 “3장 16절” 같은 구절 표기를 맞춰요.</string>
+    <string name="outline_again">요약과 개요 다시 만들기</string>
+    <string name="outline_again_body">고친 본문으로 다시 뽑아요.</string>
+    <string name="write_again">처음부터 글로 옮기기</string>
+    <string name="write_again_body">설정에서 고른 모델로 녹음을 다시 받아 적어요.</string>
+    <string name="write_again_ask">처음부터 다시 옮길까요?</string>
+    <string name="write_again_warn">다 옮기면 지금 본문을 새 글로 바꿔요. 직접 고친 문장도 사라져요.</string>
+    <string name="delete_ask">이 설교를 지울까요?</string>
+    <string name="delete_body">‘%1$s’의 녹음과 글이 모두 사라지고 되돌릴 수 없어요.</string>
+    <!-- 알림 말 -->
+    <string name="said_copied">복사했어요</string>
+    <string name="said_deleted">지웠어요</string>
+    <string name="said_tidied">본문을 다듬었어요</string>
+    <string name="said_outlined">요약과 개요를 다시 만들었어요</string>
+    <string name="said_failed">하지 못했어요. 다시 해 보세요.</string>
+    <string name="said_recovered">끊겼던 녹음을 되살렸어요</string>
+    <string name="said_import_failed">소리를 읽을 수 없는 파일이에요</string>
+    <string name="said_mic_permission">녹음하려면 마이크 권한이 필요해요. 휴대전화 설정에서 켤 수 있어요.</string>
+    <string name="said_mic_busy">마이크를 열지 못했어요. 통화 중이거나 다른 앱이 쓰고 있는지 확인해 보세요.</string>
+    <string name="said_no_space">저장 공간이 모자라요. 자리를 비운 뒤 다시 해 보세요.</string>
+    <string name="said_model_ready">모델을 다 받았어요</string>
+    <string name="said_download_failed">모델을 받지 못했어요. 인터넷 연결을 확인해 보세요.</string>
+    <!-- 모델과 설정 -->
+    <string name="model_tiny_title">가벼운 모델</string>
+    <string name="model_tiny_desc">빠르지만 틀린 말이 많아요</string>
+    <string name="model_base_title">기본 모델</string>
+    <string name="model_base_desc">빠르기와 정확도가 고르게 좋아요</string>
+    <string name="model_small_title">꼼꼼한 모델</string>
+    <string name="model_small_desc">가장 정확하지만 오래 걸려요</string>
+    <string name="model_get">받기</string>
+    <string name="model_percent">받는 중 %1$d%%</string>
+    <string name="model_downloading">받아 적는 모델을 받고 있어요</string>
+    <string name="model_remove_ask">%1$s을 지울까요?</string>
+    <string name="model_remove_body">%1$s가 비워져요. 필요하면 언제든 다시 받을 수 있어요.</string>
+    <string name="set_models">받아 적는 모델</string>
+    <string name="set_models_body">한 번 받으면 인터넷 없이도 글로 옮겨요.</string>
+    <string name="set_language">설교 언어</string>
+    <string name="set_language_body">앞으로 옮기는 녹음부터 적용돼요.</string>
+    <string name="set_language_device">기기 언어</string>
+    <string name="set_language_ko">한국어</string>
+    <string name="set_language_en">영어</string>
+    <string name="set_language_auto">알아서 찾기</string>
+    <string name="set_sound">소리 다듬기</string>
+    <string name="set_sound_body">글로 옮기기 전에 소리를 어떻게 손볼지 정해요. 녹음 파일은 바뀌지 않아요.</string>
+    <string name="set_sound_sermon">설교</string>
+    <string name="set_sound_noisy">시끄러운 곳</string>
+    <string name="set_sound_basic">가볍게</string>
+    <string name="set_sound_none">그대로</string>
+    <string name="set_live">녹음하면서 받아 적기</string>
+    <string name="set_live_body">마친 뒤에 덜 기다려요. 배터리를 더 써요.</string>
+    <string name="set_haptics">진동</string>
+    <string name="set_haptics_body">녹음을 마칠 때 짧게 울려요.</string>
+    <string name="set_about">앱 정보</string>
+    <string name="set_private">녹음과 글은 이 기기 안에만 있어요. 인터넷은 모델을 받을 때만 써요.</string>
+    <string name="set_version">버전 %1$s</string>
+    <string name="set_licenses">오픈소스 라이선스</string>
+    <!-- 첫 화면 -->
+    <string name="welcome_title">설교를 녹음하면\n이 기기가 받아 적어요</string>
+    <string name="welcome_body">녹음도 글도 밖으로 보내지 않아요.</string>
+    <string name="welcome_model">받아 적는 모델 142MB를 한 번 받아야 해요. 와이파이에서 받는 게 좋아요.</string>
+    <string name="welcome_ready">받아 적을 준비가 됐어요.</string>
+    <string name="welcome_get">모델 받기</string>
+    <string name="welcome_later">나중에 받기</string>
+    <string name="welcome_look">먼저 둘러보기</string>
+    <string name="welcome_start">시작하기</string>
+    <!-- 알림 묶음 이름 -->
+    <string name="channel_recording">녹음</string>
+    <string name="channel_writing">글로 옮기기</string>
+    <string name="channel_model">모델 받기</string>
 </resources>

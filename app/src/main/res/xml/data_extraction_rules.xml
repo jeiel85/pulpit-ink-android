@@ -1,19 +1,16 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
--->
+<?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
+    <!-- 설교 녹음과 글은 기기 밖(구글 백업)으로 보내지 않는다. 설정만 이어받는다. -->
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <include domain="sharedpref" path="whisper_prefs.xml" />
     </cloud-backup>
-    <!--
+    <!-- 새 휴대전화로 직접 옮길 때는 설교를 모두 가져간다. 다시 받을 수 있는 모델은 빼놓는다. -->
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <include domain="sharedpref" path="whisper_prefs.xml" />
+        <include domain="database" path="." />
+        <include domain="file" path="." />
+        <exclude domain="file" path="ggml-tiny.bin" />
+        <exclude domain="file" path="ggml-base.bin" />
+        <exclude domain="file" path="ggml-small.bin" />
     </device-transfer>
-    -->
 </data-extraction-rules>

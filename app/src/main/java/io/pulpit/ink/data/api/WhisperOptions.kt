@@ -49,4 +49,11 @@ object WhisperOptions {
             .trim()
         return cleaned.take(MAX_PROMPT_CHARS).trim().ifEmpty { null }
     }
+
+    /**
+     * The model to use. Until one is chosen it is the standard model, so that downloading
+     * another never changes which one transcribes; without it, any model that is there.
+     */
+    fun modelKey(chosen: String?, installed: Set<String>): String =
+        chosen ?: if (installed.isEmpty() || "base" in installed) "base" else installed.first()
 }

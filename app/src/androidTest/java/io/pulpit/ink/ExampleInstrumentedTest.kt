@@ -17,6 +17,7 @@ class ExampleInstrumentedTest {
   fun useAppContext() {
     // Context of the app under test.
     val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-    assertEquals("io.pulpit.ink", appContext.packageName)
+    // Debug builds carry a suffix so that a test copy can sit next to the released app.
+    assertEquals("io.pulpit.ink.debug", appContext.packageName)
   }
 }

@@ -17,6 +17,7 @@ import java.util.regex.Pattern
 object OfflineTextProcessor {
     private const val TAG = "OfflineTextProcessor"
     private const val MAX_SHORT_SUMMARY_CHARS = 400
+    private const val MAX_OUTLINE_POINTS = 8
 
     // Standard Korean Bible Books mapping: Full Name -> Preferred Abbreviation
     private val bibleBooks = mapOf(
@@ -115,6 +116,10 @@ object OfflineTextProcessor {
         Regex("바래요") to "바라요",
         Regex("하므로써") to "함으로써",
         Regex("되물림") to "대물림",
+
+        // The recogniser often hears a gospel's name as two words or as "보금": 누가 보금 15장 -> 누가복음 15장.
+        // Only right before a number, where nothing but a chapter can follow.
+        Regex("(마태|마가|누가|요한)\\s*(?:복음|보금)(?=\\s*\\d)") to "$1복음",
 
         // A missing space after punctuation between two Korean words: 주님,감사 -> 주님, 감사.
         // Limited to Hangul on both sides so "...", closing quotes, "3.16" and "a.m." survive.
@@ -303,6 +308,14 @@ object OfflineTextProcessor {
         val paragraphs = transcript.split(Regex("\\n{2,}"))
             .map { it.trim() }
             .filter { it.isNotEmpty() }
+            .let { all ->
+                // An hour-long sermon has dozens of paragraphs. Fold neighbours together so
+                // the outline stays something you can take in at a glance.
+                if (all.size <= MAX_OUTLINE_POINTS) all
+                else List(MAX_OUTLINE_POINTS) { k ->
+                    all.subList(all.size * k / MAX_OUTLINE_POINTS, all.size * (k + 1) / MAX_OUTLINE_POINTS).joinToString(" ")
+                }
+            }
 
         val sentences = transcript.split(Regex("(?<=[.?!])\\s+"))
             .map { it.trim() }

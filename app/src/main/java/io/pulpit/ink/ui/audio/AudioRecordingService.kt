@@ -1,641 +1,431 @@
 package io.pulpit.ink.ui.audio
 
-import android.app.*
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.media.AudioRecordingConfiguration
+import android.media.MediaMetadata
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
 import android.os.Build
+import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.PowerManager
 import android.util.Log
-import androidx.core.app.NotificationCompat
+import androidx.annotation.RequiresApi
 import io.pulpit.ink.MainActivity
 import io.pulpit.ink.R
 import io.pulpit.ink.data.db.AppDatabase
 import io.pulpit.ink.data.repository.LiveTranscriptionController
 import io.pulpit.ink.data.repository.SermonRepository
 import io.pulpit.ink.data.storage.RecordingFiles
-import kotlinx.coroutines.*
+import io.pulpit.ink.data.storage.RecordingFinisher
+import io.pulpit.ink.data.text.TranscriptionNotificationHelper
+import io.pulpit.ink.data.voice.VoiceInk
+import io.pulpit.ink.data.voice.VoiceInkMaker
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.Locale
-import android.media.session.MediaSession
-import android.media.session.PlaybackState
-import android.media.MediaMetadata
-import android.app.Notification
+import java.io.FileOutputStream
+import java.io.IOException
+import java.util.UUID
 
 /**
- * Foreground Service for background sermon audio recording.
- * Supports background continuation, status bar ongoing chip (Now Brief),
- * and dynamic notification actions (Complete / Discard).
+ * 설교를 녹음하는 동안 켜져 있는 서비스.
+ *
+ * 녹음을 잃지 않는 것이 먼저다. 시작할 때 목록에 'Recording' 줄을 먼저 남기고 소리와 붓줄을 파일에
+ * 바로바로 이어 쓴다. 앱이 꺼져도 다음에 열 때 그 줄을 찾아 끊기기 전까지를 되살린다
+ * ([SermonRepository.recoverInterruptedRecordings]). 마치면 소리부터 저장하고 글로 옮기는 일은 그다음에 한다.
  */
 class AudioRecordingService : Service() {
-    private val TAG = "AudioRecordingService"
-    private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
-    
-    private lateinit var audioEngine: AudioEngine
+    private val scope = CoroutineScope(Dispatchers.Main.immediate + SupervisorJob())
     private lateinit var repository: SermonRepository
-    
-    private var timerJob: Job? = null
-    private var mediaSession: MediaSession? = null
-    
-    private var recordTitle: String = ""
-    private var recordTopic: String = ""
 
-    // --- Incremental ("live") transcription path (behind the incremental_transcription flag) ---
-    private var incremental = false
-    private var recordTempTitle: String = ""
-    private var pcmRecorder: PcmAudioRecorder? = null
-    private var liveController: LiveTranscriptionController? = null
-    private var liveJobId: String? = null
-    private var liveWavFile: File? = null
+    private var recorder: SermonRecorder? = null
+    private var live: LiveTranscriptionController? = null
+    private var maker: VoiceInkMaker? = null
+    private var inkOut: FileOutputStream? = null
+    private var timer: Job? = null
+    private var starting = false
+    private var ending = false
+    /** 소리를 옮겨 담거나 글로 옮기느라 아직 끝나지 않은 앞 녹음의 수. 메인 스레드에서만 센다. */
+    private var finishing = 0
+    private var lastStart = 0
+    private var mediaSession: MediaSession? = null
+    private var wakeLock: PowerManager.WakeLock? = null
+    private var micWatch: AudioManager.AudioRecordingCallback? = null
 
     override fun onCreate() {
         super.onCreate()
-        audioEngine = AudioEngine(applicationContext)
-        val database = AppDatabase.getDatabase(applicationContext)
-        repository = SermonRepository(database.sermonDao())
-        Log.d(TAG, "AudioRecordingService created")
-    }
-
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val action = intent?.action
-        Log.d(TAG, "onStartCommand action: $action")
-        
-        when (action) {
-            ACTION_START -> {
-                val title = intent.getStringExtra(EXTRA_TITLE) ?: ""
-                val topic = intent.getStringExtra(EXTRA_TOPIC) ?: ""
-                startRecordingService(title, topic)
-            }
-            ACTION_STOP -> {
-                stopRecordingAndSaveService()
-            }
-            ACTION_CANCEL -> {
-                cancelRecordingService()
-            }
-        }
-        
-        return START_NOT_STICKY
+        repository = SermonRepository(AppDatabase.getDatabase(applicationContext).sermonDao())
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun startRecordingService(title: String, topic: String) {
-        if (_isRecording.value) return
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
+        when (intent?.action) {
+            ACTION_START -> begin(intent.getStringExtra(EXTRA_TITLE).orEmpty().trim(), intent.getStringExtra(EXTRA_TOPIC).orEmpty().trim())
+            ACTION_STOP -> end(intent.getStringExtra(EXTRA_TITLE), intent.getStringExtra(EXTRA_TOPIC))
+            ACTION_CANCEL -> discard()
+            else -> leave()
+        }
+        return START_NOT_STICKY
+    }
 
-        recordTitle = title.trim()
-        recordTopic = topic.trim()
+    /* ---------- 시작 ---------- */
 
-        val tempTitle = "Sermon_Rec_${System.currentTimeMillis()}"
-        recordTempTitle = tempTitle
+    private fun begin(title: String, topic: String) {
+        // startForegroundService()로 불렸으므로 무엇보다 먼저 전면으로 올라가야 한다.
+        val front = enterForeground(title)
+        if (starting || _session.value != null) return
+        if (!front) { fail(StartFailure.MIC_UNAVAILABLE); return }
 
-        incremental = applicationContext
-            .getSharedPreferences("whisper_prefs", Context.MODE_PRIVATE)
-            .getBoolean("incremental_transcription", false)
+        val dir = try { RecordingFiles.recordingsDir(filesDir) } catch (e: IOException) { Log.e(TAG, "Cannot prepare recordings directory", e); fail(StartFailure.NO_SPACE); return }
+        if (dir.usableSpace < SermonRecorder.LEAST_FREE * 2) { fail(StartFailure.NO_SPACE); return }
 
-        var recordFile: File? = null
-        if (incremental) {
-            recordFile = startIncrementalCapture(tempTitle)
-            if (recordFile == null) {
-                // Live path unavailable (e.g. no model downloaded) — fall back to the
-                // proven record-then-transcribe path so recording always works.
-                Log.w(TAG, "Incremental capture unavailable; falling back to MediaRecorder")
-                incremental = false
+        starting = true
+        val file = File(dir, "Sermon_Rec_${System.currentTimeMillis()}.aac")
+        // 목록에 줄을 쓰기 전에 세션을 알려, 되살리기가 지금 하는 녹음을 끊긴 것으로 보지 않게 한다.
+        val session = Session(UUID.randomUUID().toString(), title, topic, file)
+        _session.value = session
+        scope.launch {
+            val listed = withContext(Dispatchers.IO) {
+                try { repository.beginRecording(session.jobId, title.ifEmpty { getString(R.string.untitled) }, file.absolutePath); true }
+                catch (e: Exception) { Log.e(TAG, "Cannot list the recording", e); false }
             }
-        }
-        if (recordFile == null) {
-            recordFile = audioEngine.startRecording(tempTitle)
-        }
-
-        if (recordFile != null) {
-            _isRecording.value = true
+            val started = listed && startMicrophone(session)
+            starting = false
+            if (!started) {
+                withContext(Dispatchers.IO) { if (listed) repository.deleteJob(session.jobId, listOf(filesDir)); file.delete() }
+                closeInk(); live?.abort(); live = null; maker = null; _voice.value = null; _session.value = null
+                fail(if (listed) StartFailure.MIC_UNAVAILABLE else StartFailure.NO_SPACE)
+                return@launch
+            }
+            holdAwake()
+            watchMicrophone()
+            openMediaSession(title)
+            _trouble.value = null
             _durationSec.value = 0.0
-            _capturedFile.value = recordFile
-            beginForegroundSession(title, topic)
-            Log.d(TAG, "Foreground recording service started (incremental=$incremental)")
-        } else {
-            Log.e(TAG, "Failed to start recording inside service")
-            cleanupIncremental()
-            abandonForegroundStart()
+            _isRecording.value = true
+            showNotification()
+            timer = scope.launch { while (isActive) { _durationSec.value = recorder?.seconds ?: 0.0; delay(200) } }
         }
     }
 
-    /**
-     * The service is launched with startForegroundService(), so it MUST call
-     * startForeground() before stopping — stopping first makes the system crash the app
-     * with "Context.startForegroundService() did not then call Service.startForeground()".
-     * Used when recording could not start (mic busy, recorder init failure).
-     */
-    private fun abandonForegroundStart() {
-        try {
-            createNotificationChannel()
-            startForegroundCompat(buildRecordingNotification(0.0))
-        } catch (e: Exception) {
-            // e.g. SecurityException on Android 14+ when RECORD_AUDIO was revoked.
-            Log.e(TAG, "startForeground failed while abandoning recording start", e)
+    private fun startMicrophone(session: Session): Boolean {
+        inkOut = try {
+            FileOutputStream(VoiceInk.file(filesDir, session.jobId).apply { parentFile?.mkdirs() })
+        } catch (e: IOException) { Log.w(TAG, "Voice strokes will not be saved", e); null }
+        val ink = VoiceInkMaker(SermonRecorder.RATE) { step ->
+            try { inkOut?.write(step) } catch (e: IOException) { Log.w(TAG, "Voice strokes stopped", e); closeInk() }
         }
+        maker = ink
+
+        val prefs = getSharedPreferences("whisper_prefs", Context.MODE_PRIVATE)
+        if (prefs.getBoolean("incremental_transcription", false)) {
+            // 모델이 없으면 false다. 그때는 녹음만 하고 마친 뒤에 옮긴다.
+            val controller = LiveTranscriptionController(applicationContext, session.jobId, prefs.getString("selected_model", "base") ?: "base", SermonRecorder.RATE, topicHint = session.topic)
+            if (controller.start()) live = controller
+        }
+        val writer = live
+        val machine = SermonRecorder(
+            onPcm = { samples, count -> ink.feed(samples, count); writer?.feed(samples, count) },
+            onTrouble = { trouble -> scope.launch { onTrouble(trouble) } },
+        )
+        if (!machine.start(session.file)) return false
+        recorder = machine
+        _voice.value = ink
+        return true
+    }
+
+    private fun fail(reason: StartFailure) {
+        _startFailures.tryEmit(reason)
+        leave()
+    }
+
+    /**
+     * 할 일이 없을 때만 내려온다. 앞 녹음을 마무리하는 사이에 새 녹음을 시작할 수 있으므로,
+     * 먼저 끝난 쪽이 나중 녹음의 서비스를 내리면 안 된다. 아직 받지 못한 시작 요청이 있어도 내려오지 않는다.
+     */
+    private fun leave() {
+        if (starting || _session.value != null || finishing > 0) return
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(lastStart)
     }
 
-    private fun startForegroundCompat(notification: Notification) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+    /* ---------- 도중 ---------- */
+
+    private fun onTrouble(trouble: SermonRecorder.Trouble) {
+        when (trouble) {
+            SermonRecorder.Trouble.MIC_LOST -> _trouble.value = Trouble.MIC_LOST
+            SermonRecorder.Trouble.MIC_BACK -> _trouble.value = null
+            SermonRecorder.Trouble.STORAGE_FULL -> end(null, null, note = getString(R.string.note_storage_full))
+            SermonRecorder.Trouble.BROKEN -> end(null, null, note = getString(R.string.note_broken))
         }
+        if (_isRecording.value && !ending) showNotification()
     }
 
-    /** Shared MediaSession + foreground notification + duration timer setup. */
-    private fun beginForegroundSession(title: String, topic: String) {
-        setupMediaSession(title, topic)
-        createNotificationChannel()
-        startForegroundCompat(buildRecordingNotification(0.0))
-        timerJob?.cancel()
-        timerJob = serviceScope.launch {
-            while (isActive) {
-                delay(1000)
-                _durationSec.value += 1.0
-                updateNotification(_durationSec.value)
+    /** 통화나 다른 앱이 마이크를 쓰면 안드로이드는 오류 없이 무음을 준다. 그 사실을 화면과 알림에 알린다. */
+    private fun watchMicrophone() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        val watch = @RequiresApi(Build.VERSION_CODES.Q) object : AudioManager.AudioRecordingCallback() {
+            override fun onRecordingConfigChanged(configs: List<AudioRecordingConfiguration>) {
+                val mine = configs.firstOrNull { it.clientAudioSessionId == recorder?.sessionId } ?: return
+                val now = if (mine.isClientSilenced) Trouble.SILENCED else null
+                if (_trouble.value == Trouble.MIC_LOST || _trouble.value == now) return
+                _trouble.value = now
+                if (_isRecording.value) showNotification()
             }
         }
+        getSystemService(AudioManager::class.java)?.registerAudioRecordingCallback(watch, Handler(Looper.getMainLooper()))
+        micWatch = watch
     }
 
-    /**
-     * Live-transcription capture path: AudioRecord -> temp WAV, with a
-     * LiveTranscriptionController consuming PCM as it is captured. The job is created up
-     * front so live preview segments can attach. Returns the WAV file, or null if the live
-     * path can't start (caller falls back to MediaRecorder).
-     */
-    private fun startIncrementalCapture(tempTitle: String): File? {
-        val isKo = Locale.getDefault().language == "ko"
-        val prefs = applicationContext.getSharedPreferences("whisper_prefs", Context.MODE_PRIVATE)
-        val modelKey = prefs.getString("selected_model", "base") ?: "base"
-        val finalTitle = recordTitle.ifBlank { if (isKo) "무제 설교" else "Untitled Sermon" }
-        // Persistent storage: if the m4a transcode fails, this WAV becomes the job's audio.
-        val wav = try {
-            File(RecordingFiles.recordingsDir(filesDir), "$tempTitle.wav")
-        } catch (e: java.io.IOException) {
-            Log.e(TAG, "Cannot prepare recordings directory", e)
-            return null
-        }
+    private fun holdAwake() {
+        val lock = getSystemService(PowerManager::class.java)?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "PulpitInk:recording") ?: return
+        lock.setReferenceCounted(false)
+        lock.acquire(12 * 60 * 60 * 1000L)
+        wakeLock = lock
+    }
 
-        val jobId = try {
-            runBlocking {
-                val id = repository.createNewJob(finalTitle, wav.absolutePath, 0.0)
-                repository.markJobTranscribing(id)
-                id
+    /* ---------- 마치기 ---------- */
+
+    private fun end(title: String?, topic: String?, note: String? = null) {
+        val session = _session.value
+        val machine = recorder
+        if (session == null || machine == null || ending) { leave(); return }
+        ending = true; finishing++
+        letGoOfPhone()
+        showNotification(ended = true)
+        val writer = live; live = null
+        saving.launch {
+            val seconds = keep(session, machine, title, if (writer != null) "Transcribing" else "Pending", note)
+            // 글로 옮기는 서비스를 먼저 올린 뒤에 내려와야 그 사이에 앱이 정리되지 않는다.
+            withContext(Dispatchers.Main) { _newJobIdFlow.emit(session.jobId) }
+            polish(session, seconds)
+            var written = false
+            if (writer != null) {
+                writer.stop()
+                written = writer.awaitCompletion(60 * 60 * 1000L) && !writer.failed
             }
-        } catch (t: Throwable) {
-            Log.e(TAG, "Failed to create live job", t)
-            return null
-        }
-
-        val controller = LiveTranscriptionController(applicationContext, jobId, modelKey, 44_100, 120, recordTopic)
-        if (!controller.start()) {
-            runBlocking { repository.deleteJob(jobId) }
-            return null
-        }
-
-        val rec = PcmAudioRecorder(44_100, 1)
-        val started = rec.start(wav) { samples, count -> controller.feed(samples, count) }
-        if (!started) {
-            controller.abort()
-            controller.awaitCompletion(3000)
-            runBlocking { repository.deleteJob(jobId) }
-            wav.delete()
-            return null
-        }
-
-        pcmRecorder = rec
-        liveController = controller
-        liveJobId = jobId
-        liveWavFile = wav
-        return wav
-    }
-
-    private fun cleanupIncremental() {
-        pcmRecorder = null
-        liveController = null
-        liveJobId = null
-        liveWavFile = null
-        incremental = false
-    }
-
-    private fun setupMediaSession(title: String, topic: String) {
-        val isKo = Locale.getDefault().language == "ko"
-        try {
-            mediaSession = MediaSession(applicationContext, "SermonRecordingSession").apply {
-                val metadataBuilder = MediaMetadata.Builder()
-                    .putString(MediaMetadata.METADATA_KEY_TITLE, title.ifBlank { if (isKo) "설교 녹음 중" else "Recording Sermon" })
-                    .putString(MediaMetadata.METADATA_KEY_ARTIST, topic.ifBlank { if (isKo) "실시간 오디오 캡처" else "Live Audio Capture" })
-                setMetadata(metadataBuilder.build())
-
-                val transcribeLabel = getString(R.string.transcribe)
-                val discardLabel = getString(R.string.discard)
-
-                // No ACTION_PLAY_PAUSE / ACTION_STOP — we don't support pause, and mapping
-                // the system Pause icon to "save & stop" was misleading users. We rely on
-                // our own custom actions, both rendered with matching Material icons.
-                val state = PlaybackState.Builder()
-                    .setState(PlaybackState.STATE_PLAYING, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 1.0f)
-                    .addCustomAction(
-                        PlaybackState.CustomAction.Builder(
-                            CUSTOM_ACTION_COMPLETE,
-                            transcribeLabel,
-                            R.drawable.ic_action_transcribe
-                        ).build()
-                    )
-                    .addCustomAction(
-                        PlaybackState.CustomAction.Builder(
-                            CUSTOM_ACTION_DISCARD,
-                            discardLabel,
-                            R.drawable.ic_action_discard
-                        ).build()
-                    )
-                    .build()
-                setPlaybackState(state)
-
-                setCallback(object : MediaSession.Callback() {
-                    override fun onCustomAction(action: String, extras: android.os.Bundle?) {
-                        Log.d(TAG, "MediaSession.Callback: onCustomAction=$action")
-                        when (action) {
-                            CUSTOM_ACTION_COMPLETE -> stopRecordingAndSaveService()
-                            CUSTOM_ACTION_DISCARD -> cancelRecordingService()
-                        }
-                    }
-                })
-                isActive = true
-            }
-            Log.d(TAG, "MediaSession set up successfully")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to setup MediaSession", e)
-        }
-    }
-
-    private fun releaseMediaSession() {
-        try {
-            mediaSession?.apply {
-                isActive = false
-                release()
-            }
-            mediaSession = null
-            Log.d(TAG, "MediaSession released successfully")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error releasing MediaSession", e)
-        }
-    }
-
-    private fun stopRecordingAndSaveService() {
-        if (!_isRecording.value) {
-            stopSelf()
-            return
-        }
-
-        if (incremental) {
-            stopIncrementalAndSave()
-            return
-        }
-
-        timerJob?.cancel()
-        timerJob = null
-
-        val finalDuration = audioEngine.stopRecording()
-        val file = _capturedFile.value
-        
-        _isRecording.value = false
-        releaseMediaSession()
-        
-        val finalTitle = if (recordTitle.isBlank()) {
-            if (Locale.getDefault().language == "ko") "무제 설교" else "Untitled Sermon"
-        } else {
-            recordTitle
-        }
-        
-        val finalTopic = recordTopic.ifBlank { null }
-        val capturedFile = file ?: File(cacheDir, "Sermon_Rec_${_durationSec.value}.m4a")
-
-        serviceScope.launch {
-            try {
-                // Save new job to SQLite DB via repository
-                val jobId = repository.createNewJob(
-                    title = finalTitle,
-                    audioPath = capturedFile.absolutePath,
-                    durationSec = if (_durationSec.value > 0) _durationSec.value else finalDuration
-                )
-
-                // Emit new job event to trigger navigation
-                _newJobIdFlow.emit(jobId)
-
-                // Hand transcription off to the process-wide runner (doing it on
-                // serviceScope used to cancel the work as soon as stopSelf() ran), under
-                // TranscriptionService so the process stays in the foreground after this
-                // recording service stops.
-                val modelKey = applicationContext
-                    .getSharedPreferences("whisper_prefs", Context.MODE_PRIVATE)
-                    .getString("selected_model", "base") ?: "base"
-                TranscriptionService.start(
-                    context = applicationContext,
-                    jobId = jobId,
-                    topicHint = finalTopic,
-                    modelKey = modelKey
-                )
-            } catch (e: Exception) {
-                Log.e(TAG, "Error saving recording job from background service", e)
-            } finally {
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-            }
-        }
-    }
-
-    private fun cancelRecordingService() {
-        if (incremental) {
-            cancelIncremental()
-            return
-        }
-        timerJob?.cancel()
-        timerJob = null
-        audioEngine.stopRecording()
-        // Discarded: no job references this file, and filesDir is never auto-purged.
-        _capturedFile.value?.let { discarded ->
-            if (discarded.exists() && !discarded.delete()) {
-                Log.w(TAG, "Could not delete discarded recording ${discarded.name}")
-            }
-        }
-
-        _isRecording.value = false
-        _durationSec.value = 0.0
-        _capturedFile.value = null
-        
-        releaseMediaSession()
-        
-        stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
-        Log.d(TAG, "Foreground recording service cancelled and stopped")
-    }
-
-    /**
-     * Stop + save the live-transcription recording: finalize the WAV, transcode it to the
-     * compact .m4a used for storage/playback, then let the controller finish the trailing
-     * chunk + NLP. Heavy work runs on IO to avoid blocking the main thread (ANR).
-     */
-    private fun stopIncrementalAndSave() {
-        timerJob?.cancel()
-        timerJob = null
-
-        val dur = pcmRecorder?.stop() ?: 0.0
-        val wav = liveWavFile
-        val jobId = liveJobId
-        val controller = liveController
-        val tempTitle = recordTempTitle
-
-        _isRecording.value = false
-        releaseMediaSession()
-        // Detach session state immediately so a new recording can't collide with teardown.
-        pcmRecorder = null
-        liveController = null
-        liveJobId = null
-        liveWavFile = null
-
-        serviceScope.launch(Dispatchers.IO) {
-            try {
-                // Navigate to the (already-populating) detail screen.
-                if (jobId != null) _newJobIdFlow.emit(jobId)
-
-                // Transcode the temp WAV to the compact m4a used for storage + playback.
-                if (wav != null && jobId != null) {
-                    var audioPath = wav.absolutePath
-                    val m4a = File(wav.parentFile, "$tempTitle.m4a")
-                    val ok = AudioFileEncoder.encodeWavToM4a(wav, m4a)
-                    if (ok) audioPath = m4a.absolutePath
-                    // Set audio path + duration BEFORE the controller finalizes: finalize
-                    // rewrites the job row from what is stored at that moment.
-                    repository.updateJobAudio(jobId, audioPath, dur)
-                    if (ok) wav.delete()
+            withContext(Dispatchers.Main) {
+                if (!written) {
+                    val model = getSharedPreferences("whisper_prefs", Context.MODE_PRIVATE).getString("selected_model", "base") ?: "base"
+                    TranscriptionService.start(applicationContext, session.jobId, (topic ?: session.topic).ifBlank { null }, model)
                 }
-
-                // Finish the trailing chunk + run NLP, then the controller frees its context.
-                controller?.stop()
-                controller?.awaitCompletion(10 * 60 * 1000)
-            } catch (e: Exception) {
-                Log.e(TAG, "Error finalizing incremental recording", e)
-            } finally {
-                incremental = false
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                if (note != null) TranscriptionNotificationHelper.showNote(applicationContext, session.jobId, note)
+                finishing--
+                leave()
             }
         }
     }
 
-    /** Discard a live-transcription recording: abort transcription (no NLP), delete job + files. */
-    private fun cancelIncremental() {
-        timerJob?.cancel()
-        timerJob = null
-        pcmRecorder?.stop()
+    private suspend fun keep(session: Session, machine: SermonRecorder, title: String?, status: String, note: String?): Double {
+        val seconds = machine.stop()
+        closeInk()
+        try { repository.endRecording(session.jobId, title, seconds, status, note) } catch (e: Exception) { Log.e(TAG, "Could not save the recording's row; it will be recovered next time", e) }
+        withContext(Dispatchers.Main) { clearState() }
+        return seconds
+    }
 
-        val controller = liveController
-        val jobId = liveJobId
-        val wav = liveWavFile
-        val tempTitle = recordTempTitle
+    /** 넘겨 듣기 좋은 .m4a로 옮겨 담는다. 안 되면 이어 쓴 파일을 그대로 쓴다. */
+    private suspend fun polish(session: Session, seconds: Double) {
+        try {
+            RecordingFinisher.finish(session.file, seconds)?.let { repository.updateJobAudio(session.jobId, it) }
+        } catch (e: Exception) { Log.e(TAG, "Keeping the raw recording", e) }
+    }
 
+    private fun discard() {
+        val session = _session.value
+        val machine = recorder
+        if (session == null || machine == null || ending) { leave(); return }
+        ending = true; finishing++
+        letGoOfPhone()
+        val writer = live; live = null
+        saving.launch {
+            writer?.abort()
+            machine.stop()
+            closeInk()
+            writer?.awaitCompletion(5000)
+            repository.deleteJob(session.jobId, listOf(filesDir))
+            withContext(Dispatchers.Main) {
+                clearState()
+                finishing--
+                leave()
+            }
+        }
+    }
+
+    private fun letGoOfPhone() {
+        timer?.cancel(); timer = null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) micWatch?.let { getSystemService(AudioManager::class.java)?.unregisterAudioRecordingCallback(it) }
+        micWatch = null
+        try { mediaSession?.isActive = false; mediaSession?.release() } catch (e: Exception) { Log.w(TAG, "MediaSession release failed", e) }
+        mediaSession = null
+        wakeLock?.let { if (it.isHeld) it.release() }
+        wakeLock = null
+    }
+
+    private fun clearState() {
+        recorder = null; maker = null; ending = false
         _isRecording.value = false
-        _durationSec.value = 0.0
-        _capturedFile.value = null
-        releaseMediaSession()
-        pcmRecorder = null
-        liveController = null
-        liveJobId = null
-        liveWavFile = null
-
-        serviceScope.launch(Dispatchers.IO) {
-            try {
-                controller?.abort()
-                controller?.awaitCompletion(5000)
-                if (jobId != null) repository.deleteJob(jobId)
-                wav?.delete()
-                wav?.parentFile?.let { File(it, "$tempTitle.m4a").delete() }
-            } catch (e: Exception) {
-                Log.e(TAG, "Error cancelling incremental recording", e)
-            } finally {
-                incremental = false
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-                Log.d(TAG, "Incremental recording cancelled and discarded")
-            }
-        }
+        _voice.value = null
+        _trouble.value = null
+        _session.value = null
     }
 
-    private fun createNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = if (Locale.getDefault().language == "ko") "설교 녹음 서비스" else "Sermon Recording Service"
-            val descriptionText = if (Locale.getDefault().language == "ko") "백그라운드 설교 녹음 상태 및 제어 기능을 제공합니다." else "Ongoing sermon capture session."
-            val importance = NotificationManager.IMPORTANCE_LOW
-            val channel = NotificationChannel(CHANNEL_ID, name, importance).apply {
-                description = descriptionText
-                setShowBadge(false)
-            }
-            val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            notificationManager.createNotificationChannel(channel)
-        }
-    }
-
-    private fun buildRecordingNotification(duration: Double): Notification {
-        val isKo = Locale.getDefault().language == "ko"
-        val formattedTime = formatDuration(duration)
-        
-        val notificationTitle = if (recordTitle.isNotBlank()) {
-            if (isKo) "녹음 중: $recordTitle" else "Recording: $recordTitle"
-        } else {
-            if (isKo) "설교 녹음 중" else "Sermon Recording Live"
-        }
-        
-        val notificationText = if (isKo) {
-            "백그라운드에서 설교를 녹음하고 있습니다. ($formattedTime)"
-        } else {
-            "Sermon is being captured in the background. ($formattedTime)"
-        }
-
-        // Action 1: Open App Recording Screen
-        val openIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val pendingOpenIntent = PendingIntent.getActivity(
-            this, 0, openIntent, 
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        // Action 2: Complete and save recording
-        val stopIntent = Intent(this, AudioRecordingService::class.java).apply {
-            action = ACTION_STOP
-        }
-        val pendingStopIntent = PendingIntent.getService(
-            this, 1, stopIntent, 
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        // Action 3: Cancel and discard recording
-        val cancelIntent = Intent(this, AudioRecordingService::class.java).apply {
-            action = ACTION_CANCEL
-        }
-        val pendingCancelIntent = PendingIntent.getService(
-            this, 2, cancelIntent, 
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            Notification.Builder(this)
-        }
-
-        builder.setContentTitle(notificationTitle)
-            .setContentText(notificationText)
-            .setSmallIcon(android.R.drawable.presence_video_busy)
-            .setContentIntent(pendingOpenIntent)
-            .setOngoing(true)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-            builder.setCategory(Notification.CATEGORY_SERVICE)
-
-            // Match the MediaSession action labels: "필기 시작" / "취소". The same icons are
-            // used so the notification expanded view and the quick-panel media tile stay
-            // visually consistent.
-            val stopAction = Notification.Action.Builder(
-                R.drawable.ic_action_transcribe,
-                getString(R.string.transcribe),
-                pendingStopIntent
-            ).build()
-
-            val cancelAction = Notification.Action.Builder(
-                R.drawable.ic_action_discard,
-                getString(R.string.discard),
-                pendingCancelIntent
-            ).build()
-
-            builder.addAction(stopAction)
-            builder.addAction(cancelAction)
-
-            // Integrate MediaSession to display in the Quick Panel/Samsung Now Brief / Media Controller
-            mediaSession?.let { session ->
-                val mediaStyle = Notification.MediaStyle()
-                    .setMediaSession(session.sessionToken)
-                    .setShowActionsInCompactView(0, 1)
-                builder.setStyle(mediaStyle)
-            }
-        }
-
-        return builder.build()
-    }
-
-    private fun updateNotification(duration: Double) {
-        val notification = buildRecordingNotification(duration)
-        val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        notificationManager.notify(NOTIFICATION_ID, notification)
-    }
-
-    private fun formatDuration(seconds: Double): String {
-        val s = seconds.toInt()
-        val m = s / 60
-        val h = m / 60
-        return if (h > 0) {
-            String.format(Locale.getDefault(), "%02d:%02d:%02d", h, m % 60, s % 60)
-        } else {
-            String.format(Locale.getDefault(), "%02d:%02d", m, s % 60)
-        }
+    private fun closeInk() {
+        try { inkOut?.close() } catch (_: IOException) {}
+        inkOut = null
     }
 
     override fun onDestroy() {
-        // If the service is torn down while still capturing (it was not stopped through
-        // ACTION_STOP / ACTION_CANCEL), release the recorder so the mic is not held by a
-        // leaked native object and reset the process-wide flag — otherwise the UI keeps
-        // showing "recording" and refuses to start a new one until the process dies.
-        if (_isRecording.value) {
-            Log.w(TAG, "Destroyed while recording; releasing recorder")
-            timerJob?.cancel()
-            if (incremental) {
-                pcmRecorder?.stop()
-                liveController?.abort()
-                cleanupIncremental()
-            } else {
-                audioEngine.stopRecording()
-            }
-            _isRecording.value = false
-            _durationSec.value = 0.0
-            _capturedFile.value = null
+        // 마치기를 거치지 않고 내려가는 경우에도 여기까지의 소리는 저장한다.
+        val session = _session.value; val machine = recorder
+        if (session != null && machine != null && !ending) {
+            Log.w(TAG, "Destroyed while recording; saving what was captured")
+            ending = true
+            live?.abort(); live = null
+            letGoOfPhone()
+            saving.launch { polish(session, keep(session, machine, null, "Pending", getString(R.string.note_cut_off))) }
         }
-        serviceScope.cancel()
-        releaseMediaSession()
+        scope.cancel()
         super.onDestroy()
-        Log.d(TAG, "AudioRecordingService destroyed")
     }
 
+    /* ---------- 알림 ---------- */
+
+    private fun enterForeground(title: String): Boolean = try {
+        createChannel()
+        val notification = notification(_session.value?.title ?: title, false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
+        else startForeground(NOTIFICATION_ID, notification)
+        true
+    } catch (e: Exception) {
+        // 안드로이드 14부터는 마이크 권한이 거둬진 뒤에 시작하면 SecurityException이 난다.
+        Log.e(TAG, "startForeground refused", e); false
+    }
+
+    private fun createChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, getString(R.string.channel_recording), NotificationManager.IMPORTANCE_LOW).apply { setShowBadge(false) }
+        )
+    }
+
+    private fun showNotification(ended: Boolean = false) =
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification(_session.value?.title.orEmpty(), ended))
+
+    private fun notification(title: String, ended: Boolean): Notification {
+        val text = when {
+            ended -> R.string.recording_saving
+            _trouble.value != null -> R.string.recording_silent
+            else -> R.string.recording_on
+        }
+        val open = PendingIntent.getActivity(this, 0,
+            Intent(this, MainActivity::class.java).apply { flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP; putExtra(MainActivity.EXTRA_RECORDING, true) },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        @Suppress("DEPRECATION")
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(this, CHANNEL_ID) else Notification.Builder(this)
+        builder.setSmallIcon(R.drawable.ic_stat_ink)
+            .setContentTitle(title.ifBlank { getString(R.string.untitled) })
+            .setContentText(getString(text))
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+        if (!ended) {
+            // 시간은 시스템이 센다. 한 시간 동안 알림을 1초마다 새로 그리지 않는다.
+            builder.setUsesChronometer(true).setShowWhen(true).setWhen(System.currentTimeMillis() - ((recorder?.seconds ?: 0.0) * 1000).toLong())
+            // 알림에서는 마치기만 할 수 있다. 버리기는 되돌릴 수 없어서 앱 안에서 물어보고 한다.
+            val finish = PendingIntent.getService(this, 1, Intent(this, AudioRecordingService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            @Suppress("DEPRECATION")
+            builder.addAction(Notification.Action.Builder(R.drawable.ic_action_finish, getString(R.string.recording_finish), finish).build())
+            mediaSession?.let { builder.setStyle(Notification.MediaStyle().setMediaSession(it.sessionToken).setShowActionsInCompactView(0)) }
+        }
+        return builder.build()
+    }
+
+    /** 빠른 설정과 잠금 화면에 녹음 시간과 '마치기'를 띄운다. */
+    private fun openMediaSession(title: String) {
+        try {
+            mediaSession = MediaSession(applicationContext, "SermonRecording").apply {
+                setMetadata(MediaMetadata.Builder()
+                    .putString(MediaMetadata.METADATA_KEY_TITLE, title.ifBlank { getString(R.string.untitled) })
+                    .putString(MediaMetadata.METADATA_KEY_ARTIST, getString(R.string.recording_on))
+                    .build())
+                setPlaybackState(PlaybackState.Builder()
+                    .setState(PlaybackState.STATE_PLAYING, 0L, 1f)
+                    .addCustomAction(PlaybackState.CustomAction.Builder(CUSTOM_ACTION_COMPLETE, getString(R.string.recording_finish), R.drawable.ic_action_finish).build())
+                    .build())
+                setCallback(object : MediaSession.Callback() {
+                    override fun onCustomAction(action: String, extras: Bundle?) { if (action == CUSTOM_ACTION_COMPLETE) end(null, null) }
+                })
+                isActive = true
+            }
+        } catch (e: Exception) { Log.e(TAG, "MediaSession unavailable", e) }
+    }
+
+    /** 지금 하는 녹음 하나. */
+    class Session(val jobId: String, @Volatile var title: String, val topic: String, val file: File)
+
+    enum class Trouble { MIC_LOST, SILENCED }
+    enum class StartFailure { MIC_UNAVAILABLE, NO_SPACE }
+
     companion object {
+        private const val TAG = "AudioRecordingService"
         const val CHANNEL_ID = "recording_channel"
         const val NOTIFICATION_ID = 5005
-        
+
         const val ACTION_START = "io.pulpit.ink.ACTION_START"
         const val ACTION_STOP = "io.pulpit.ink.ACTION_STOP"
         const val ACTION_CANCEL = "io.pulpit.ink.ACTION_CANCEL"
-
         const val CUSTOM_ACTION_COMPLETE = "io.pulpit.ink.CUSTOM_COMPLETE"
-        const val CUSTOM_ACTION_DISCARD = "io.pulpit.ink.CUSTOM_DISCARD"
-        
         const val EXTRA_TITLE = "extra_title"
         const val EXTRA_TOPIC = "extra_topic"
 
-        // Static flows for the UI layer to bind to immediately
+        /** 저장은 서비스가 내려가도 끝까지 한다. */
+        private val saving = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
         private val _isRecording = MutableStateFlow(false)
         val isRecording = _isRecording.asStateFlow()
 
+        /** 지금까지 파일에 쓴 소리의 길이(초). 시계가 아니라 표본 수로 센다. */
         private val _durationSec = MutableStateFlow(0.0)
         val durationSec = _durationSec.asStateFlow()
 
-        private val _capturedFile = MutableStateFlow<File?>(null)
-        val capturedFile = _capturedFile.asStateFlow()
+        private val _session = MutableStateFlow<Session?>(null)
+        val session = _session.asStateFlow()
+
+        /** 지금 들어오는 목소리의 붓줄. */
+        private val _voice = MutableStateFlow<VoiceInkMaker?>(null)
+        val voice = _voice.asStateFlow()
+
+        private val _trouble = MutableStateFlow<Trouble?>(null)
+        val trouble = _trouble.asStateFlow()
+
+        private val _startFailures = MutableSharedFlow<StartFailure>(extraBufferCapacity = 1)
+        val startFailures = _startFailures.asSharedFlow()
 
         private val _newJobIdFlow = MutableSharedFlow<String>(extraBufferCapacity = 1)
         val newJobIdFlow = _newJobIdFlow.asSharedFlow()

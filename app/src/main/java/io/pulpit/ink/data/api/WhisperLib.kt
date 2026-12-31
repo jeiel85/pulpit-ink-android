@@ -102,5 +102,11 @@ object WhisperLib {
      */
     interface ProgressCallback {
         fun onProgress(percent: Int)
+
+        /** Segments decoded since the last call, in the [transcribeSegments] line format. */
+        fun onSegments(lines: ByteArray) {}
+
+        /** Asked several times a second; answering true stops the inference. */
+        fun isCancelled(): Boolean = false
     }
 }

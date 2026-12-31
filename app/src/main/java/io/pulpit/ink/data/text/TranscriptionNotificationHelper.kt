@@ -8,6 +8,8 @@ import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import io.pulpit.ink.MainActivity
+import io.pulpit.ink.R
+import io.pulpit.ink.data.repository.Writing
 
 /**
  * Handles creation and dynamic updates of system status bar notifications
@@ -15,7 +17,6 @@ import io.pulpit.ink.MainActivity
  */
 object TranscriptionNotificationHelper {
     private const val CHANNEL_ID = "transcription_channel"
-    private const val CHANNEL_NAME = "Sermon Transcription (설교 전사)"
     
     /**
      * Set up low-priority notification channel (Android 8.0+).
@@ -27,10 +28,10 @@ object TranscriptionNotificationHelper {
             if (manager.getNotificationChannel(CHANNEL_ID) == null) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    CHANNEL_NAME,
+                    context.getString(R.string.channel_writing),
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
-                    description = "Shows real-time progress of sermon audio offline transcription."
+                    description = context.getString(R.string.writing_service_desc)
                     enableLights(false)
                     enableVibration(false)
                 }
@@ -42,11 +43,10 @@ object TranscriptionNotificationHelper {
     /**
      * The fixed notification [io.pulpit.ink.ui.audio.TranscriptionService] shows while it
      * keeps the process in the foreground. Per-sermon progress is shown separately by
-     * [showProgressNotification].
+     * [showProgress].
      */
     fun buildServiceNotification(context: Context): android.app.Notification {
         createNotificationChannel(context)
-        val isKo = java.util.Locale.getDefault().language == "ko"
         val openApp = PendingIntent.getActivity(
             context,
             0,
@@ -56,12 +56,9 @@ object TranscriptionNotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle(if (isKo) "설교 전사 중" else "Transcribing sermon")
-            .setContentText(
-                if (isKo) "다른 앱을 사용하는 동안에도 계속 진행됩니다."
-                else "Keeps running while you use other apps."
-            )
+            .setSmallIcon(R.drawable.ic_stat_ink)
+            .setContentTitle(context.getString(R.string.writing_service))
+            .setContentText(context.getString(R.string.writing_service_desc))
             .setContentIntent(openApp)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -69,66 +66,50 @@ object TranscriptionNotificationHelper {
             .build()
     }
 
-    /**
-     * Create or update the real-time ProgressBar notification in the Status Bar.
-     *
-     * @param context Android context
-     * @param jobId Unique ID of the sermon job
-     * @param title Title of the sermon
-     * @param progress Progress percentage (0 to 100)
-     * @param statusMsg Localized description of the current stage
-     */
-    fun showProgressNotification(
-        context: Context,
-        jobId: String,
-        title: String,
-        progress: Int,
-        statusMsg: String
-    ) {
-        createNotificationChannel(context)
-
-        val notificationId = jobId.hashCode()
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-
-        // Setup PendingIntent to open MainActivity when notification is tapped
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra("jobId", jobId)
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            context,
-            notificationId,
-            intent,
-            PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0)
-        )
-
-        val isKo = java.util.Locale.getDefault().language == "ko"
-        val headerTitle = if (isKo) "설교 전사 가공 중..." else "Transcribing Sermon..."
-
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("$headerTitle ($progress%)")
-            .setContentText("$title — $statusMsg")
-            .setSubText(statusMsg)
-            .setOngoing(progress < 100) // Keep ongoing locked until fully complete
-            .setAutoCancel(progress == 100)
+    /** Create or update the progress notification of one sermon. */
+    fun showProgress(context: Context, jobId: String, title: String, state: Writing) {
+        val stage = context.getString(when (state.stage) {
+            Writing.Stage.OPENING -> R.string.writing_opening
+            Writing.Stage.WRITING -> R.string.writing_writing
+            Writing.Stage.SORTING -> R.string.writing_sorting
+        })
+        post(context, jobId, NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_ink)
+            .setContentTitle(title)
+            .setContentText(stage)
+            .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .setContentIntent(pendingIntent)
-            .setProgress(100, progress, false)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setProgress(100, state.percent, state.stage != Writing.Stage.WRITING))
+    }
 
-        if (progress >= 100) {
-            val completeTitle = if (isKo) "★ 전사 완료 ★" else "★ Transcription Complete ★"
-            val completeText = if (isKo) "『$title』전사 및 로컬 NLP 가공 완료" else "\"$title\" fully transcribed offline"
-            
-            builder.setContentTitle(completeTitle)
-                .setContentText(completeText)
-                .setSubText(if (isKo) "완료" else "Complete")
-                .setProgress(0, 0, false) // Remove progress bar on completion
-                .setSmallIcon(android.R.drawable.stat_sys_download_done)
-        }
+    fun showDone(context: Context, jobId: String, title: String) = post(context, jobId, NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(R.drawable.ic_stat_ink)
+        .setContentTitle(title)
+        .setContentText(context.getString(R.string.writing_done))
+        .setAutoCancel(true)
+        .setOnlyAlertOnce(true))
 
-        manager.notify(notificationId, builder.build())
+    /** Tell the user why a recording ended by itself; they may be looking at another app. */
+    fun showNote(context: Context, jobId: String, note: String) = post(context, jobId, NotificationCompat.Builder(context, CHANNEL_ID)
+        .setSmallIcon(R.drawable.ic_stat_ink)
+        .setContentTitle(context.getString(R.string.recording_ended))
+        .setContentText(note)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(note))
+        .setAutoCancel(true), tag = "note")
+
+    private fun post(context: Context, jobId: String, builder: NotificationCompat.Builder, tag: String? = null) {
+        createNotificationChannel(context)
+        val id = jobId.hashCode()
+        val open = PendingIntent.getActivity(
+            context, id,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                putExtra(MainActivity.EXTRA_JOB, jobId)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .notify(tag, id, builder.setContentIntent(open).setPriority(NotificationCompat.PRIORITY_LOW).build())
     }
 
     /**

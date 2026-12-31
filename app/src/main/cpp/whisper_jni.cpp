@@ -3,6 +3,8 @@
 #include <string>
 #include <thread>
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include "whisper.h"
 
 #define TAG "WhisperJNI"
@@ -25,8 +27,65 @@ namespace {
 struct JniProgressBridge {
     jobject callback_global_ref = nullptr;
     jmethodID on_progress_mid = nullptr;
+    jmethodID on_segments_mid = nullptr;
+    jmethodID is_cancelled_mid = nullptr;
     int last_reported = -1;
+    std::atomic<bool> aborted{false};
+    std::chrono::steady_clock::time_point last_asked{};
 };
+
+// One line per segment: "<t0>\t<t1>\t<text>\n", t0/t1 in centiseconds from the start
+// of the buffer. Tabs and line breaks inside the text become spaces.
+void append_timed(struct whisper_context *ctx, int i, std::string &out) {
+    const char *segment_text = whisper_full_get_segment_text(ctx, i);
+    if (segment_text == nullptr) return;
+    std::string text(segment_text);
+    for (char &c : text) {
+        if (c == '\t' || c == '\n' || c == '\r') c = ' ';
+    }
+    out += std::to_string((long long) whisper_full_get_segment_t0(ctx, i));
+    out += '\t';
+    out += std::to_string((long long) whisper_full_get_segment_t1(ctx, i));
+    out += '\t';
+    out += text;
+    out += '\n';
+}
+
+// Hands freshly decoded segments to Kotlin while inference is still running. whisper
+// calls this on the thread that called whisper_full, which is already attached.
+void native_segment_cb(struct whisper_context *ctx, struct whisper_state * /*state*/,
+                       int n_new, void *user_data) {
+    auto *bridge = static_cast<JniProgressBridge *>(user_data);
+    JNIEnv *env = nullptr;
+    if (g_jvm == nullptr || g_jvm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) != JNI_OK) return;
+    const int n = whisper_full_n_segments(ctx);
+    std::string lines;
+    for (int i = std::max(0, n - n_new); i < n; ++i) append_timed(ctx, i, lines);
+    if (lines.empty()) return;
+    const jsize len = static_cast<jsize>(lines.size());
+    jbyteArray bytes = env->NewByteArray(len);
+    if (bytes == nullptr) { env->ExceptionClear(); return; }
+    env->SetByteArrayRegion(bytes, 0, len, reinterpret_cast<const jbyte *>(lines.data()));
+    env->CallVoidMethod(bridge->callback_global_ref, bridge->on_segments_mid, bytes);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    env->DeleteLocalRef(bytes);
+}
+
+// Asked between graph nodes, so a cancel takes effect in a moment instead of at the end
+// of a five-minute chunk. Asks Kotlin at most ten times a second.
+bool native_abort_cb(void *user_data) {
+    auto *bridge = static_cast<JniProgressBridge *>(user_data);
+    if (bridge->aborted.load()) return true;
+    const auto now = std::chrono::steady_clock::now();
+    if (now - bridge->last_asked < std::chrono::milliseconds(100)) return false;
+    JNIEnv *env = nullptr;
+    if (g_jvm == nullptr || g_jvm->GetEnv(reinterpret_cast<void **>(&env), JNI_VERSION_1_6) != JNI_OK) return false;
+    bridge->last_asked = now;
+    const bool stop = env->CallBooleanMethod(bridge->callback_global_ref, bridge->is_cancelled_mid) == JNI_TRUE;
+    if (env->ExceptionCheck()) { env->ExceptionClear(); return false; }
+    if (stop) bridge->aborted.store(true);
+    return stop;
+}
 
 void native_progress_cb(struct whisper_context * /*ctx*/,
                         struct whisper_state * /*state*/,
@@ -106,12 +165,18 @@ bool run_whisper(JNIEnv *env, jlong context_ptr, jfloatArray pcm_data,
         bridge.callback_global_ref = env->NewGlobalRef(progress_callback);
         jclass cb_class = env->GetObjectClass(progress_callback);
         bridge.on_progress_mid = env->GetMethodID(cb_class, "onProgress", "(I)V");
+        if (bridge.on_progress_mid != nullptr) bridge.on_segments_mid = env->GetMethodID(cb_class, "onSegments", "([B)V");
+        if (bridge.on_segments_mid != nullptr) bridge.is_cancelled_mid = env->GetMethodID(cb_class, "isCancelled", "()Z");
         env->DeleteLocalRef(cb_class);
-        if (bridge.on_progress_mid != nullptr) {
+        if (bridge.is_cancelled_mid != nullptr) {
+            params.new_segment_callback = &native_segment_cb;
+            params.new_segment_callback_user_data = &bridge;
+            params.abort_callback = &native_abort_cb;
+            params.abort_callback_user_data = &bridge;
             params.progress_callback = &native_progress_cb;
             params.progress_callback_user_data = &bridge;
         } else {
-            LOGW("ProgressCallback object missing onProgress(I)V — running without progress");
+            LOGW("ProgressCallback object is missing a method — running without progress");
             if (env->ExceptionCheck()) {
                 env->ExceptionClear();
             }
@@ -132,20 +197,11 @@ bool run_whisper(JNIEnv *env, jlong context_ptr, jfloatArray pcm_data,
         const int n = whisper_full_n_segments(context);
         LOGI("Inference done, %d segments", n);
         for (int i = 0; i < n; ++i) {
-            const char *segment_text = whisper_full_get_segment_text(context, i);
-            if (segment_text == nullptr) continue;
             if (timed) {
-                std::string text(segment_text);
-                for (char &c : text) {
-                    if (c == '\t' || c == '\n' || c == '\r') c = ' ';
-                }
-                out += std::to_string((long long) whisper_full_get_segment_t0(context, i));
-                out += '\t';
-                out += std::to_string((long long) whisper_full_get_segment_t1(context, i));
-                out += '\t';
-                out += text;
-                out += '\n';
+                append_timed(context, i, out);
             } else {
+                const char *segment_text = whisper_full_get_segment_text(context, i);
+                if (segment_text == nullptr) continue;
                 if (!out.empty()) out += "\n\n";
                 out += segment_text;
             }

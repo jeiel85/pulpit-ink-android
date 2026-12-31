@@ -21,37 +21,29 @@
 
 ## 무엇을 하는 앱인가
 
-Pulpit Ink는 설교자·신학생·평신도 사역자를 위한 **모바일 설교 비서**입니다.
-강단에서 마이크 한 번을 누르면, 받아 적기부터 정리까지 기기 안에서 이어집니다.
+설교를 녹음하면 목소리가 물에 떨어진 잉크처럼 번지고, 한 줄의 붓글씨로 남습니다. 녹음이 끝나면 기기 안의 Whisper 모델이 그 목소리를 글로 옮깁니다.
 
-```
-🎙  Record  →  ✦ Whisper 전사 (기기 내)  →  ✝ 성경 구절 정리  →  ≡ 아웃라인 생성  →  📁 보관
-```
+<p align="center">
+<img src="play-console/assets/screenshots/phone/1-recording.png" width="24%" alt="녹음 화면">
+<img src="play-console/assets/screenshots/phone/2-writing.png" width="24%" alt="글로 옮기는 화면">
+<img src="play-console/assets/screenshots/phone/3-listening.png" width="24%" alt="들으며 읽는 화면">
+<img src="play-console/assets/screenshots/phone/4-shelf.png" width="24%" alt="설교 서재">
+</p>
 
-- 녹음·전사·정리·아웃라인을 한 앱 안에서
-- 전사는 **기기에 내려받은 Whisper 모델**(tiny / base / small)로 처리 — 모델을 받은 뒤에는 인터넷이 필요 없음
-- 요약·개요·성경 구절 정리는 규칙 기반으로 기기에서 처리 (외부 AI 서비스를 호출하지 않음)
-- 분석·광고·로그인·계정 SDK **일체 없음**
-- 모든 사용자 데이터는 단말 내 Room DB와 앱 전용 저장소에만 저장
-
----
-
-## 주요 기능
-
-| | |
-|---|---|
-| 🎙 **One-tap 녹음** | 사용자가 시작·종료를 직접 조작. 녹음 중에는 알림이 표시되고 화면을 꺼도 이어짐. 음성 파일 불러오기도 지원. |
-| ✦ **기기 내 자동 전사** | whisper.cpp + 앱에서 내려받는 ggml 모델(tiny 75MB / base 142MB / small 466MB). 설교 언어 선택(기기 언어·한국어·영어·자동 감지), 주제어 힌트 입력. |
-| ✝ **성경 구절 정리** | 한글 성경 책 이름으로 된 인용을 `요한복음 3:16` 표기로 다듬고 구절 목록을 만듦 (규칙 기반). |
-| ≡ **요약·아웃라인** | 전사문에서 도입·본론·결론에 해당하는 문장을 뽑아 마크다운으로 정리 (규칙 기반). |
-| ⌕ **로컬 검색** | 제목·요약·키워드로 검색. |
-| ⇪ **편집·복사·공유** | 블록 단위 편집, 제목 수정, 클립보드, 외부 앱 공유. |
+- **끝까지 남는 녹음** — 소리를 파일에 바로 이어 씁니다. 앱이나 휴대전화가 꺼져도 그때까지의 설교가 남고, 다음에 열 때 되살아납니다. 저장 공간이 모자라면 저장하고 마치며, 통화 등으로 소리가 들어오지 않으면 알려 줍니다.
+- **말이 글이 되는 과정** — 받아 적은 문장이 나오는 대로 떠오릅니다. 다른 앱을 쓰는 동안에도 계속됩니다.
+- **읽고 들으며 고치기** — 쉼을 기준으로 문단을 묶고, 들을 때는 지금 말하는 문장을 짚어 줍니다. 문장을 눌러 거기서부터 듣거나 고칩니다.
+- **성경 구절·요약·개요** — 규칙으로 찾고 설교에 나온 문장을 뽑아 만듭니다. 외부 AI 서비스를 부르지 않습니다.
+- **서재와 찾기** — 제목·성경 구절·본문에서 찾습니다. 가지고 있는 녹음 파일도 가져올 수 있습니다.
+- 녹음과 글은 기기 안에만 저장합니다. 인터넷은 모델 파일(tiny 75MB / base 142MB / small 466MB)을 받을 때만 씁니다. 계정·광고·분석 SDK가 없습니다.
 
 ---
 
 ## 기술 스택
 
-- **UI**: Jetpack Compose (Material 3), Compose Navigation
+- **UI**: Jetpack Compose, Compose Navigation. 화면 틀은 `ui/look`에 직접 그립니다(Material 부품을 쓰지 않음)
+- **잉크**: OpenGL ES 3.0 유체 셰이더(`app/src/main/assets/ink`). 화면보다 작게 그려 키우고, 화면마다 정한 빠르기를 넘기지 않으며, 기기가 느리거나 뜨거우면 스스로 줄입니다. 셰이더를 못 쓰는 기기에서는 멈춘 그림을 깝니다
+- **녹음**: `AudioRecord` → AAC(ADTS) 이어 쓰기 → 마친 뒤 `.m4a`로 묶음
 - **State**: ViewModel + StateFlow + Compose Lifecycle
 - **DB**: Room (KSP)
 - **STT**: [whisper.cpp](https://github.com/ggml-org/whisper.cpp) v1.7.6 (git 서브모듈) + JNI (`app/src/main/cpp`), ggml 모델은 앱에서 내려받음
@@ -71,12 +63,15 @@ pulpit-ink-android/
 │  │  ├─ cpp/                  ← whisper.cpp 서브모듈 + JNI 브리지 (CMake)
 │  │  ├─ java/io/pulpit/ink/
 │  │  │  ├─ data/api/          ← Whisper JNI 바인딩, 모델 다운로드 관리
+│  │  │  ├─ data/voice/        ← 목소리의 세기·높낮이(붓줄의 재료)
+│  │  │  ├─ data/storage/      ← 녹음 파일 마무리와 되살리기
 │  │  │  ├─ data/repository/   ← SermonRepository (Room + 전사 파이프라인)
 │  │  │  ├─ data/text/         ← 전사문 교정·요약·개요 (규칙 기반)
 │  │  │  ├─ ui/audio/          ← 녹음·모델 다운로드·전사 포그라운드 서비스
-│  │  │  ├─ ui/screens/        ← Home / Recording / Detail / Onboarding
-│  │  │  ├─ ui/viewmodel/      ← SermonViewModel
-│  │  │  └─ ui/theme/          ← Material 3 테마, 타이포
+│  │  │  ├─ ink/               ← 물과 잉크(셰이더를 돌리는 GLSurfaceView)
+│  │  │  ├─ ui/look/           ← 안료 색·글꼴·붓줄·단추 등 화면의 재료
+│  │  │  ├─ ui/screens/        ← Shelf / Recording / Sermon / Settings
+│  │  │  └─ ui/viewmodel/      ← SermonViewModel
 │  │  └─ res/
 │  │     ├─ values/            ← strings.xml (en)
 │  │     └─ values-ko/         ← strings.xml (ko)
@@ -90,6 +85,8 @@ pulpit-ink-android/
 │  ├─ content-rating.md        ← IARC 콘텐츠 등급
 │  ├─ assets/                  ← 아이콘·그래픽 이미지·생성 스크립트
 │  └─ release-notes/           ← 버전별 출시 노트
+├─ tools/ink/                  ← 셰이더를 PC에서 그려 보는 도구
+├─ tools/store/                ← 스토어 그림을 앱 화면으로 만드는 도구
 └─ .keystore/                  ← (gitignored) 릴리즈 키스토어 + 비번 백업
 ```
 

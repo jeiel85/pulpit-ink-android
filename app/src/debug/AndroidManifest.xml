@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The test build sits next to the released app, so it needs its own name on the home screen. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <application
+        android:label="Pulpit Ink 시험"
+        tools:replace="android:label">
+        <activity
+            android:name=".MainActivity"
+            android:label="Pulpit Ink 시험"
+            tools:replace="android:label" />
+        <!-- Replaces the microphone with a prepared synthetic voice when files/voice.pcm exists. Debug builds only. -->
+        <provider
+            android:name=".SyntheticMic"
+            android:authorities="${applicationId}.synthetic-mic"
+            android:exported="false" />
+    </application>
+</manifest>
