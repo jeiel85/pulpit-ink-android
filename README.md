@@ -135,9 +135,12 @@ API 키나 `.env` 파일은 필요하지 않습니다.
 
 # 릴리즈 AAB (Play Store 업로드용, 자동 서명됨)
 .\gradlew :app:bundleRelease
+
+# 릴리즈 APK (GitHub 릴리스용, GitHub 전용 키로 서명됨)
+.\gradlew :app:assembleRelease -Pchannel=github
 ```
 
-결과물: `app/build/outputs/bundle/release/app-release.aab`
+결과물: `app/build/outputs/bundle/release/app-release.aab`, `app/build/outputs/apk/release/app-release.apk`
 
 ---
 
@@ -152,6 +155,15 @@ storePassword=...
 keyAlias=pulpitink
 keyPassword=...
 ```
+
+GitHub 릴리스 APK는 Play 업로드 키와 다른 키를 씁니다. `-Pchannel=github`를 붙이면 `.keystore/github-release-signing.properties`를 읽으며, 항목은 위와 같습니다. 이 파일이 없으면 다른 키로 서명하지 않고 빌드를 멈춥니다.
+
+| 채널 | 키 | 인증서 SHA-256 |
+|---|---|---|
+| Play 업로드 | `pulpitink-release.jks` | `6A:80:CF:67:F8:80:11:40:D6:18:C9:A8:2C:5F:F2:2A:B4:F9:01:91:5A:1E:51:FE:A4:97:C7:90:D0:63:B5:1C` |
+| GitHub 릴리스(2.0.0부터) | `pulpitink-github-release.p12` | `13:BF:70:12:99:2A:25:55:3D:EB:81:AC:97:C0:1A:54:B7:86:64:CF:31:F0:E6:8E:1B:12:D6:ED:DB:17:C0:35` |
+
+서명이 달라 Play에서 받은 앱과 GitHub에서 받은 앱은 서로 덮어 설치할 수 없습니다. 채널을 바꾸려면 앱을 지우고 다시 설치해야 하고, 이때 앱 안의 녹음과 글도 지워집니다. 1.8.3까지의 GitHub APK는 Play 업로드 키로 서명돼 있어 2.0.0 GitHub APK로 업데이트되지 않습니다.
 
 키스토어 분실은 **앱 업데이트 불가**로 직결됩니다. 별도 안전 저장소(1Password, 외장 SSD 등)에도 사본을 두십시오.
 자세한 내용은 `.keystore/KEYSTORE_BACKUP.md` 참고 (로컬 전용).

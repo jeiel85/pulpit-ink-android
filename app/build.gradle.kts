@@ -8,8 +8,16 @@ plugins {
   alias(libs.plugins.roborazzi)
 }
 
+// Play and GitHub sign with different keys, so a build from one cannot update the other.
+// The default is Play; build the GitHub APK with -Pchannel=github.
 val keystoreProperties = Properties()
-val keystorePropertiesFile = rootProject.file("keystore.properties")
+val keystorePropertiesFile = when (val channel = findProperty("channel") ?: "play") {
+  "play" -> rootProject.file("keystore.properties")
+  "github" -> rootProject.file(".keystore/github-release-signing.properties").also {
+    require(it.exists()) { "No signing details for the GitHub build: $it" }
+  }
+  else -> error("Unknown channel '$channel': use play or github")
+}
 if (keystorePropertiesFile.exists()) {
   keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
