@@ -8,21 +8,21 @@ import io.pulpit.ink.data.api.WhisperModelConfig
 import io.pulpit.ink.data.api.WhisperModelManager
 import io.pulpit.ink.data.api.WhisperOptions
 import io.pulpit.ink.data.text.OfflineTextProcessor
+import io.pulpit.ink.data.text.Paragraphs
 import io.pulpit.ink.data.text.TranscriptionNotificationHelper
 import io.pulpit.ink.data.text.TranscriptCleaner
 import io.pulpit.ink.data.db.SermonDao
 import io.pulpit.ink.data.model.SermonJob
 import io.pulpit.ink.data.model.SermonSegment
 import io.pulpit.ink.data.storage.RecordingFiles
+import io.pulpit.ink.data.storage.RecordingFinisher
+import io.pulpit.ink.data.voice.VoiceInk
+import io.pulpit.ink.data.voice.VoiceInkMaker
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.delay
 import java.io.File
 import java.util.Locale
 import java.util.UUID
@@ -41,6 +41,8 @@ class SermonRepository(private val sermonDao: SermonDao) {
      * recorded copies) — never an arbitrary path.
      */
     suspend fun deleteJob(jobId: String, ownedAudioRoots: List<File> = emptyList()) {
+        // Stop first: a transcription still running would write to the row it is losing.
+        TranscriptionRunner.cancel(jobId)
         val audioPath = if (ownedAudioRoots.isEmpty()) null else sermonDao.getJobById(jobId)?.audioPath
         sermonDao.deleteJobById(jobId)
         if (!audioPath.isNullOrBlank()) {
@@ -50,6 +52,7 @@ class SermonRepository(private val sermonDao: SermonDao) {
                     if (audio.exists() && !audio.delete()) {
                         android.util.Log.w("SermonRepository", "Could not delete audio for job $jobId")
                     }
+                    ownedAudioRoots.forEach { VoiceInk.file(it, jobId).delete() }
                 }
             }
         }
@@ -80,20 +83,79 @@ class SermonRepository(private val sermonDao: SermonDao) {
      * A job this process is transcribing right now is skipped as well.
      *
      * @param isActive whether a job is being transcribed in this process.
+     * @param repair makes a leftover audio file playable; null leaves the job as it is.
      */
     suspend fun resetStuckTranscribingJobs(
-        isActive: (String) -> Boolean = { TranscriptionRunner.isTranscribing(it) }
+        isActive: (String) -> Boolean = { TranscriptionRunner.isTranscribing(it) },
+        repair: suspend (SermonJob) -> RecordingFinisher.Finished? = { null }
     ) {
         if (!startupSweepDone.compareAndSet(false, true)) return
         val stuck = sermonDao.getJobsByStatus("Transcribing").filterNot { isActive(it.id) }
         if (stuck.isEmpty()) return
         val msg = if (Locale.getDefault().language == "ko")
-            "이전 전사 작업이 중단되었습니다. 다시 시도해 주세요."
+            "앱이 꺼져서 옮기던 일이 멈췄어요. 녹음은 그대로 있어요."
         else
-            "Previous transcription was interrupted. Please retry."
+            "Transcription stopped because the app was closed. The recording is safe."
         stuck.forEach { job ->
-            sermonDao.updateJob(job.copy(status = "Failed", errorMessage = msg))
+            // Up to 1.8.5, a recording transcribed while it ran had no length until it was
+            // stopped, so a job cut off there needs its audio made playable first.
+            val kept = if (job.durationSec <= 0.0) repair(job) else null
+            sermonDao.updateJob(job.copy(
+                status = "Failed", errorMessage = msg,
+                audioPath = kept?.file?.absolutePath ?: job.audioPath, durationSec = kept?.seconds ?: job.durationSec
+            ))
         }
+    }
+
+    /**
+     * Bring back recordings that were cut off: the app was killed, or the phone switched
+     * off, while the microphone was running. The audio on disk is good up to that moment,
+     * so the job is given its real length and waits to be transcribed.
+     *
+     * @param isActive whether a job is being recorded in this process right now.
+     * @param finish makes the leftover file playable; null when nothing usable was kept.
+     */
+    suspend fun recoverInterruptedRecordings(
+        isActive: (String) -> Boolean,
+        finish: suspend (SermonJob) -> RecordingFinisher.Finished?
+    ): Int {
+        var recovered = 0
+        sermonDao.getJobsByStatus("Recording").filterNot { isActive(it.id) }.forEach { job ->
+            val kept = finish(job)
+            val latest = sermonDao.getJobById(job.id) ?: return@forEach
+            val isKo = Locale.getDefault().language == "ko"
+            if (kept == null) {
+                sermonDao.updateJob(latest.copy(status = "Failed", errorMessage = if (isKo) "녹음이 시작되자마자 끊겨 소리가 남지 않았어요." else "The recording was cut off before any sound was saved."))
+            } else {
+                recovered++
+                sermonDao.updateJob(latest.copy(
+                    status = "Pending", audioPath = kept.file.absolutePath, durationSec = kept.seconds,
+                    errorMessage = if (isKo) "녹음이 도중에 끊겼어요. 끊기기 전까지는 모두 저장했어요." else "The recording was cut off. Everything up to that moment was saved."
+                ))
+            }
+        }
+        return recovered
+    }
+
+    /** Create the row for a recording that is starting, so it can be found again if it is cut off. */
+    suspend fun beginRecording(jobId: String, title: String, audioPath: String) {
+        sermonDao.insertJob(SermonJob(id = jobId, title = title, audioPath = audioPath, durationSec = 0.0, status = "Recording"))
+    }
+
+    /** The microphone has stopped: keep the sound first, whatever happens to the text later. */
+    suspend fun endRecording(jobId: String, title: String?, durationSec: Double, status: String = "Pending", note: String? = null) {
+        withContext(NonCancellable) {
+            val job = sermonDao.getJobById(jobId) ?: return@withContext
+            sermonDao.updateJob(job.copy(title = title?.trim()?.ifBlank { null } ?: job.title, durationSec = durationSec, status = status, errorMessage = note))
+        }
+    }
+
+    /** Ids of sermons whose text contains [query]; used by the library search. */
+    suspend fun jobsMentioning(query: String): Map<String, String> {
+        val like = "%" + query.trim().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        val found = LinkedHashMap<String, String>()
+        sermonDao.findSegments(like).forEach { if (it.jobId !in found) found[it.jobId] = it.text }
+        return found
     }
 
     /**
@@ -147,14 +209,14 @@ class SermonRepository(private val sermonDao: SermonDao) {
         // --- Pre-flight: fail fast and DO NOT mark Transcribing if we can't actually run.
         val audioFile = File(job.audioPath)
         if (!audioFile.exists() || audioFile.length() == 0L) {
-            markJobFailed(jobId, "Audio file missing or empty: ${job.audioPath}")
+            settleUnfinished(jobId, if (isKo) "녹음 파일을 찾을 수 없어요." else "The audio file is missing.")
             return@withContext false
         }
         if (!WhisperLib.isLibraryLoaded) {
-            markJobFailed(
+            settleUnfinished(
                 jobId,
-                if (isKo) "전사 엔진(libwhisper.so) 로드 실패. 앱을 재설치해 주세요."
-                else "Whisper native library failed to load. Please reinstall the app."
+                if (isKo) "받아 적는 엔진을 열지 못했어요. 앱을 다시 설치해 보세요."
+                else "The speech engine could not be opened. Try reinstalling the app."
             )
             return@withContext false
         }
@@ -169,10 +231,10 @@ class SermonRepository(private val sermonDao: SermonDao) {
                 effectiveModelKey = downloadedFallback.modelKey
                 android.util.Log.i("SermonRepository", "Selected model '$selectedModelKey' is not downloaded. Seamlessly falling back to downloaded model: '$effectiveModelKey'")
             } else {
-                markJobFailed(
+                settleUnfinished(
                     jobId,
-                    if (isKo) "Whisper '${modelConfig.modelKey}' 모델이 설치되어 있지 않습니다. 설정에서 먼저 다운로드해 주세요."
-                    else "Whisper '${modelConfig.modelKey}' model is not installed. Please download it from settings first."
+                    if (isKo) "받아 적는 모델이 아직 없어요. 모델을 받으면 바로 옮길 수 있어요."
+                    else "No speech model is installed yet. Download one to transcribe this recording."
                 )
                 return@withContext false
             }
@@ -182,97 +244,60 @@ class SermonRepository(private val sermonDao: SermonDao) {
         sermonDao.updateJob(job.copy(status = "Transcribing", errorMessage = null))
 
         try {
-            updateProgress(jobId, 10)
-            TranscriptionNotificationHelper.showProgressNotification(
-                context, jobId, title, 10,
-                if (isKo) "대기 중..." else "Waiting..."
-            )
-
-            updateProgress(jobId, 20)
-            TranscriptionNotificationHelper.showProgressNotification(
-                context, jobId, title, 20,
-                if (isKo) "오디오 디코딩 중..." else "Decoding audio..."
-            )
+            fun tell(state: Writing) {
+                setWriting(jobId, state)
+                TranscriptionNotificationHelper.showProgress(context, jobId, title, state)
+            }
+            var state = Writing(Writing.Stage.OPENING)
+            tell(state)
 
             val engine = SpeechToTextEngineFactory.getEngine(context, effectiveModelKey)
 
-            updateProgress(jobId, 40)
-            TranscriptionNotificationHelper.showProgressNotification(
-                context, jobId, title, 40,
-                if (isKo) "음성 필기 분석 중..." else "Running Whisper transcription..."
-            )
+            // Voice strokes are drawn from this same decode when the recording has none yet
+            // (imported audio, or a recording made before 2.0).
+            val inkFile = VoiceInk.file(context.filesDir, jobId)
+            val inkPart = File(inkFile.path + ".part")
+            val maker = if (inkFile.exists()) null else VoiceInkMaker(16_000)
 
-            // Whisper inference is the long pole — without progress feedback the
-            // notification appears frozen at 40% for minutes. Map the native 0..100
-            // callback onto the 40..75% slice of the overall job and throttle to
-            // every 1% native change to prevent Binder IPC rate-limiting and make progress smooth.
-            var lastPercent = -1
-            val tickerJob = launch {
-                while (isActive) {
-                    delay(2000L) // Smooth tick every 2 seconds
-                    val current = transcriptionProgress.value[jobId] ?: 40
-                    if (current in 40..73) {
-                        val next = current + 1
-                        updateProgress(jobId, next)
-                        val nativePct = ((next - 40) * 100 / 35).coerceIn(0, 100)
-                        TranscriptionNotificationHelper.showProgressNotification(
-                            context, jobId, title, next,
-                            if (isKo) "음성 필기 분석 중... ($nativePct%)"
-                            else "Running Whisper transcription... ($nativePct%)"
-                        )
+            val rawSegments = engine.transcribe(
+                audioFile,
+                effectiveModelKey,
+                WhisperOptions.whisperLanguage(context),
+                WhisperOptions.initialPrompt(topicHint),
+                onChunk = { pcm, startSec ->
+                    if (maker != null) try {
+                        maker.feed(pcm)
+                        inkFile.parentFile?.mkdirs()
+                        val ink = maker.copy()
+                        inkPart.outputStream().use { ink.writeTo(it) }
+                        state = state.copy(ink = ink)
+                    } catch (e: java.io.IOException) {
+                        android.util.Log.w("SermonRepository", "Voice strokes not saved", e)
                     }
+                    if (state.stage != Writing.Stage.WRITING) state = state.copy(stage = Writing.Stage.WRITING, second = startSec)
+                    tell(state)
+                },
+                onSegments = { fresh ->
+                    val clean = correctSegments(fresh)
+                    state = state.copy(
+                        second = maxOf(state.second, fresh.lastOrNull()?.endSec ?: 0.0),
+                        // A repeated line is Whisper stuttering; the finished text drops it too.
+                        lines = (state.lines + clean.filter { it.text != state.lines.lastOrNull()?.text }).takeLast(Writing.KEPT_LINES)
+                    )
+                    setWriting(jobId, state)
+                }
+            ) { percent ->
+                if (percent in 0..100 && percent != state.percent) {
+                    state = state.copy(percent = percent, second = maxOf(state.second, percent / 100.0 * job.durationSec))
+                    tell(state)
                 }
             }
+            if (maker != null) { inkFile.delete(); inkPart.renameTo(inkFile) }
 
-            val rawSegments = try {
-                engine.transcribe(
-                    audioFile,
-                    effectiveModelKey,
-                    WhisperOptions.whisperLanguage(context),
-                    WhisperOptions.initialPrompt(topicHint)
-                ) { nativePercent ->
-                    when (nativePercent) {
-                        -1 -> {
-                            updateProgress(jobId, 25)
-                            TranscriptionNotificationHelper.showProgressNotification(
-                                context, jobId, title, 25,
-                                if (isKo) "오디오 디코딩 중..." else "Decoding audio..."
-                            )
-                        }
-                        -2 -> {
-                            updateProgress(jobId, 35)
-                            TranscriptionNotificationHelper.showProgressNotification(
-                                context, jobId, title, 35,
-                                if (isKo) "필기 엔진 모델 로딩 중..." else "Loading transcription model..."
-                            )
-                        }
-                        else -> {
-                            val coerced = nativePercent.coerceIn(0, 100)
-                            if (coerced != lastPercent) {
-                                lastPercent = coerced
-                                val overall = 40 + (coerced * 35 / 100)
-                                updateProgress(jobId, overall)
-                                TranscriptionNotificationHelper.showProgressNotification(
-                                    context, jobId, title, overall,
-                                    if (isKo) "음성 필기 분석 중... ($coerced%)"
-                                    else "Running Whisper transcription... ($coerced%)"
-                                )
-                            }
-                        }
-                    }
-                }
-            } finally {
-                tickerJob.cancel()
-            }
-
-            updateProgress(jobId, 75)
-            TranscriptionNotificationHelper.showProgressNotification(
-                context, jobId, title, 75,
-                if (isKo) "맞춤법 교정 및 요약/아웃라인 가공 중..." else "Proofreading & structuring outline..."
-            )
+            tell(state.copy(stage = Writing.Stage.SORTING, percent = 100))
 
             val segments = correctSegments(rawSegments)
-            val correctedTranscript = segments.joinToString("\n\n") { it.text }
+            val correctedTranscript = paragraphText(segments)
 
             // Empty-transcript path: Whisper found no speech (silent/very short
             // recording). Treat as a successful no-op with a placeholder note so the
@@ -283,10 +308,11 @@ class SermonRepository(private val sermonDao: SermonDao) {
                     // otherwise the row is delete-and-reinserted and the CASCADE foreign
                     // key on sermon_segments would wipe out the segments we just wrote.
                     sermonDao.updateJob(
-                        job.copy(
+                        // Read again: the title may have been changed while Whisper was running.
+                        (sermonDao.getJobById(jobId) ?: job).copy(
                             status = "Done",
                             errorMessage = null,
-                            summary = if (isKo) "음성에서 인식된 내용이 없어 요약을 생성하지 않았습니다." else "No speech was recognized; nothing to summarize.",
+                            summary = null,
                             outline = null,
                             bibleRefs = null,
                             properNouns = null,
@@ -295,15 +321,12 @@ class SermonRepository(private val sermonDao: SermonDao) {
                     )
                     writePlaceholderSegment(jobId, job.durationSec, isKo)
                 }
-                updateProgress(jobId, 100)
-                TranscriptionNotificationHelper.showProgressNotification(
-                    context, jobId, title, 100,
-                    if (isKo) "음성 인식 결과 없음" else "No speech detected"
-                )
+                TranscriptionNotificationHelper.showDone(context, jobId, title)
                 return@withContext true
             }
 
-            val finalTitle = computeOfflineTitle(job.title, correctedTranscript)
+            val latest = sermonDao.getJobById(jobId) ?: job
+            val finalTitle = computeOfflineTitle(latest.title, correctedTranscript)
             val summary = OfflineTextProcessor.generateSummary(finalTitle, correctedTranscript)
             val refs = OfflineTextProcessor.extractBibleReferences(correctedTranscript)
             val outline = OfflineTextProcessor.generateSermonOutline(finalTitle, correctedTranscript, refs)
@@ -318,7 +341,7 @@ class SermonRepository(private val sermonDao: SermonDao) {
             // sermon_segments.jobId). Using `@Update` keeps the row's primary key stable.
             withContext(NonCancellable) {
                 sermonDao.updateJob(
-                    job.copy(
+                    latest.copy(
                         title = finalTitle,
                         status = "Done",
                         errorMessage = null,
@@ -332,11 +355,7 @@ class SermonRepository(private val sermonDao: SermonDao) {
                 writeTimedSegments(jobId, segments)
             }
 
-            updateProgress(jobId, 100)
-            TranscriptionNotificationHelper.showProgressNotification(
-                context, jobId, finalTitle, 100,
-                if (isKo) "가공 완료!" else "Transcription successful!"
-            )
+            TranscriptionNotificationHelper.showDone(context, jobId, finalTitle)
             return@withContext true
         } catch (t: Throwable) {
             // Catch Throwable, not just Exception: OutOfMemoryError (the most common
@@ -345,16 +364,14 @@ class SermonRepository(private val sermonDao: SermonDao) {
             // notification frozen in the status bar and never marking the job failed here.
             val isCancelled = t is kotlinx.coroutines.CancellationException
             val errorMsg = when {
-                isCancelled -> cancelledMessage()
+                isCancelled -> null
                 t is OutOfMemoryError ->
-                    if (isKo) "기기 메모리가 부족해 전사를 완료하지 못했습니다. 녹음이 너무 길거나 다른 앱이 메모리를 많이 쓰고 있을 수 있어요. 다른 앱을 닫고 다시 시도해 주세요."
-                    else "Ran out of memory while transcribing. The recording may be too long or other apps are using too much memory. Close other apps and try again."
+                    if (isKo) "메모리가 모자라 끝까지 옮기지 못했어요. 다른 앱을 닫거나 더 작은 모델로 바꿔 다시 해 보세요."
+                    else "Ran out of memory while transcribing. Close other apps or pick a smaller model, then try again."
                 else -> t.localizedMessage ?: "Transcription failed"
             }
 
-            withContext(NonCancellable) {
-                markJobFailed(jobId, errorMsg)
-            }
+            withContext(NonCancellable) { settleUnfinished(jobId, errorMsg) }
 
             // On any terminal failure/cancellation, REMOVE the status-bar progress
             // notification rather than leaving a stuck/ongoing entry behind. The failure
@@ -364,8 +381,22 @@ class SermonRepository(private val sermonDao: SermonDao) {
             if (t is kotlinx.coroutines.CancellationException) throw t
             return@withContext false
         } finally {
-            clearProgress(jobId)
+            setWriting(jobId, null)
         }
+    }
+
+    /**
+     * End an attempt that produced no new text. The recording is untouched, so a sermon
+     * that already had a transcript goes back to it, and one that had none waits to be
+     * transcribed again.
+     *
+     * @param error what went wrong, or null when the user stopped it.
+     */
+    private suspend fun settleUnfinished(jobId: String, error: String?) {
+        val job = sermonDao.getJobById(jobId) ?: return
+        val hasText = sermonDao.getSegmentsByJobId(jobId).isNotEmpty()
+        val status = if (hasText) "Done" else if (error == null) "Pending" else "Failed"
+        sermonDao.updateJob(job.copy(status = status, errorMessage = error))
     }
 
     /** Mark a job as actively transcribing (used when the live path claims a job at record start). */
@@ -410,14 +441,14 @@ class SermonRepository(private val sermonDao: SermonDao) {
             val isKo = Locale.getDefault().language == "ko"
 
             val segments = correctSegments(rawSegments)
-            val corrected = segments.joinToString("\n\n") { it.text }
+            val corrected = paragraphText(segments)
 
             if (corrected.isBlank()) {
                 sermonDao.updateJob(
                     job.copy(
                         status = "Done",
                         errorMessage = null,
-                        summary = if (isKo) "음성에서 인식된 내용이 없어 요약을 생성하지 않았습니다." else "No speech was recognized; nothing to summarize.",
+                        summary = null,
                         outline = null, bibleRefs = null, properNouns = null, keywords = null
                     )
                 )
@@ -479,7 +510,7 @@ class SermonRepository(private val sermonDao: SermonDao) {
                 sermonDao.updateJob(job.copy(status = "Done"))
                 return@withContext false
             }
-            val corrected = correctedSegments.joinToString("\n\n") { it.text }
+            val corrected = Paragraphs.text(correctedSegments)
 
             val summary = OfflineTextProcessor.generateSummary(job.title, corrected)
             val refs = OfflineTextProcessor.extractBibleReferences(corrected)
@@ -517,7 +548,7 @@ class SermonRepository(private val sermonDao: SermonDao) {
         if (segments.isEmpty()) return@withContext false
 
         try {
-            val text = segments.joinToString("\n\n") { it.text }
+            val text = Paragraphs.text(segments)
             val refs = OfflineTextProcessor.extractBibleReferences(text)
             val newOutline = OfflineTextProcessor.generateSermonOutline(job.title, text, refs)
             val newSummary = OfflineTextProcessor.generateSummary(job.title, text)
@@ -535,6 +566,10 @@ class SermonRepository(private val sermonDao: SermonDao) {
     }
 
     /* ---------------------- helpers ---------------------- */
+
+    /** The transcript as the reader sees it, so the outline has one point per paragraph. */
+    private fun paragraphText(segments: List<TimedText>): String =
+        Paragraphs.text(segments.map { SermonSegment(jobId = "", startSec = it.startSec, endSec = it.endSec, text = it.text) })
 
     /**
      * Clean and correct each Whisper segment on its own, dropping the ones that end up
@@ -574,9 +609,9 @@ class SermonRepository(private val sermonDao: SermonDao) {
      */
     private suspend fun writePlaceholderSegment(jobId: String, totalDurationSec: Double, isKo: Boolean) {
         val text = if (isKo)
-            "음성에서 인식된 내용이 없습니다. 녹음이 너무 짧거나 무음일 수 있어요."
+            "알아들은 말이 없어요. 녹음이 아주 짧거나 소리가 거의 없을 수 있어요."
         else
-            "No speech was recognized. The recording may be too short or silent."
+            "No speech was recognized. The recording may be very short or almost silent."
         val speakerLabel = if (isKo) "설교자" else "Preacher"
         val segment = SermonSegment(
             jobId = jobId,
@@ -590,7 +625,7 @@ class SermonRepository(private val sermonDao: SermonDao) {
     }
 
     private fun computeOfflineTitle(currentTitle: String, transcript: String): String {
-        val placeholderTitles = setOf("Untitled Sermon", "무제 설교", "")
+        val placeholderTitles = setOf("Untitled sermon", "Untitled Sermon", "제목 없는 설교", "무제 설교", "")
         val needsAutoTitle = currentTitle.trim() in placeholderTitles ||
             currentTitle.startsWith("Sermon_Rec_")
         return if (needsAutoTitle) fallbackTitleFromTranscript(transcript) else currentTitle
@@ -612,24 +647,12 @@ class SermonRepository(private val sermonDao: SermonDao) {
         @androidx.annotation.VisibleForTesting
         internal fun resetStartupSweepForTest() = startupSweepDone.set(false)
 
-        /** What a job's error line says after the user stops its transcription. */
-        fun cancelledMessage(): String =
-            if (Locale.getDefault().language == "ko") "사용자가 필기 분석을 중단했습니다."
-            else "Transcription was cancelled by user."
+        private val _writing = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Writing>>(emptyMap())
+        /** What each transcription in this process is doing right now. */
+        val writing: kotlinx.coroutines.flow.StateFlow<Map<String, Writing>> = _writing
 
-        private val _transcriptionProgress = kotlinx.coroutines.flow.MutableStateFlow<Map<String, Int>>(emptyMap())
-        val transcriptionProgress: kotlinx.coroutines.flow.StateFlow<Map<String, Int>> = _transcriptionProgress
-
-        fun updateProgress(jobId: String, progress: Int) {
-            val current = _transcriptionProgress.value.toMutableMap()
-            current[jobId] = progress
-            _transcriptionProgress.value = current
-        }
-
-        fun clearProgress(jobId: String) {
-            val current = _transcriptionProgress.value.toMutableMap()
-            current.remove(jobId)
-            _transcriptionProgress.value = current
+        internal fun setWriting(jobId: String, state: Writing?) {
+            _writing.update { if (state == null) it - jobId else it + (jobId to state) }
         }
     }
 }

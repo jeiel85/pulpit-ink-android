@@ -1,0 +1,59 @@
+package io.pulpit.ink
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.pulpit.ink.data.storage.RecordingFinisher
+import io.pulpit.ink.ui.audio.AudioDecoder
+import io.pulpit.ink.ui.audio.SermonRecorder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.io.RandomAccessFile
+
+/**
+ * 실제 기기의 AAC 인코더로 이어 쓴 녹음이 끊겨도 들을 수 있는지 본다.
+ * 마이크 대신 만든 음을 [SermonRecorder]와 같은 길로 눌러 넣으므로 방 안의 소리는 남지 않는다.
+ */
+@RunWith(AndroidJUnit4::class)
+class RecordingTest {
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
+
+    private fun record(name: String, seconds: Int): File {
+        val file = File(context.filesDir, name)
+        SermonRecorder.encodeForTest(file, seconds) { i -> (kotlin.math.sin(2 * Math.PI * 220 * i / SermonRecorder.RATE) * 9000).toInt().toShort() }
+        return file
+    }
+
+    private fun decodedSeconds(file: File): Double {
+        var samples = 0L
+        AudioDecoder.decodeToPcmStreaming(file, context, chunkSeconds = 60) { chunk, _, _ -> samples += chunk.size }
+        return samples / 16000.0
+    }
+
+    @Test
+    fun finishedRecordingBecomesSeekableM4a() {
+        val source = record("finish_test.aac", 12)
+        val done = RecordingFinisher.finish(source, 12.0)
+        assertNotNull(done)
+        assertEquals("m4a", done!!.file.extension)
+        assertEquals(12.0, done.seconds, 0.3)
+        assertEquals(12.0, decodedSeconds(done.file), 0.5)
+        assertFalse(source.exists())
+        done.file.delete()
+    }
+
+    @Test
+    fun recordingCutInTheMiddleOfAFrameKeepsEverythingBefore() {
+        val source = record("cut_test.aac", 20)
+        RandomAccessFile(source, "rw").use { it.setLength(source.length() / 2 + 3) }
+        val done = RecordingFinisher.finish(source, 0.0)
+        assertNotNull(done)
+        assertTrue("kept ${done!!.seconds}s", done.seconds in 8.5..11.5)
+        assertEquals(done.seconds, decodedSeconds(done.file), 0.6)
+        done.file.delete()
+    }
+}

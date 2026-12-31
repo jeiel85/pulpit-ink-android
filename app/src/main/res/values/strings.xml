@@ -1,143 +1,152 @@
+<?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Pulpit Ink</string>
-    <string name="app_title">Pulpit Ink</string>
-    <string name="app_subtitle">Mobile Sermon Transcription Assistant</string>
-    <string name="record_sermon">Record Sermon</string>
-    <string name="search_placeholder">Search sermons, scriptures, or tags...</string>
-    <string name="empty_pulpit_title">Your Pulpit is Empty</string>
-    <string name="empty_search_title">No sermon matches found</string>
-    <string name="empty_pulpit_desc">Tap \'Record Sermon\' below to capture audio, transcribe scripture alignments, and compile outlines automatically.</string>
-    <string name="empty_search_desc">Try adjusting your query or keywords to locate your transcribed documents.</string>
-    <string name="delete_dialog_title">Purge Sermon Transcript?</string>
-    <string name="delete_dialog_desc">Are you sure you want to delete \'%1$s\'? This action cannot be undone and will delete associated wave records, drafts, and outlines.</string>
-    <string name="delete">Delete</string>
+    <string name="app_name" translatable="false">Pulpit Ink</string>
+    <string name="untitled">Untitled sermon</string>
+    <string name="pattern_month">MMMM yyyy</string>
+    <string name="pattern_day">EEE, MMM d</string>
+    <string name="percent">%1$d%%</string>
+    <string name="time_hours">%1$d hours %2$d minutes</string>
+    <string name="time_minutes">%1$d minutes</string>
+    <string name="time_seconds">%1$d seconds</string>
+    <string name="back">Back</string>
+    <string name="more">More</string>
+    <string name="clear">Clear</string>
     <string name="cancel">Cancel</string>
-    
-    <!-- Status Badges -->
-    <string name="status_recording">Recording</string>
-    <string name="status_transcribing">Ink Syncing</string>
-    <string name="status_done">Transcribed</string>
-    <string name="status_failed">Error</string>
-    <string name="status_queue">Queue</string>
-    
-    <!-- Recording Screen -->
-    <string name="recording_screen_title">Pulpit Voice Capture</string>
-    <string name="recording_status_recording">Recording Sermon Audio...</string>
-    <string name="recording_status_configure">Configure Sermon Preach Metadata</string>
-    <string name="recording_mic_live">Microphone is live. Pray, preach, and teach.</string>
-    <string name="recording_configure_desc">Give the sermon a title. Names and topic words you enter below are passed to the speech engine as a hint, which can help it spell them correctly.</string>
-    <string name="sermon_title_label">Sermon Draft Title</string>
-    <string name="sermon_title_placeholder">e.g., The Beauty of Assurance</string>
-    <string name="sermon_topic_label">Topic words and names (optional hint)</string>
-    <string name="sermon_topic_placeholder">e.g. Grace, Forgiveness, Prodigal Son...</string>
-    <string name="tap_to_start_recording">Tap to start capturing pulpit audio</string>
-    <string name="discard">Discard</string>
-    <string name="transcribe">Transcribe</string>
-    <string name="rec_live">REC LIVE (MIC-HD)</string>
-    <string name="mic_error">Microphone calibration failed. Double-check permissions.</string>
-    <string name="rec_saved">Recording saved. Starting transcription...</string>
-    <string name="rec_complete">Transcription Complete!</string>
-    <string name="rec_removed">Sermon removed from records.</string>
-    <string name="transcription_failed">Transcription failed. Please check your local model or storage space.</string>
-    <string name="toast_proofreading">Cleaning up the transcript…</string>
-    <string name="toast_proofread_success">Transcript cleanup complete.</string>
-    <string name="toast_proofread_failed">Cleanup failed. Please try again.</string>
-    <string name="toast_outline_compiling">Re-compiling markdown outlines...</string>
-    <string name="toast_outline_success">Outline successfully compiled!</string>
-    <string name="toast_outline_failed">Outline generation failed. Please try again.</string>
-
-    <!-- Detail Screen -->
-    <string name="tab_brief">Brief</string>
-    <string name="tab_transcript">Notes</string>
+    <string name="save">Save</string>
+    <string name="stop">Stop</string>
+    <string name="delete">Delete</string>
+    <string name="keep">Keep</string>
+    <string name="rename">Rename</string>
+    <string name="share">Share</string>
+    <string name="on">On</string>
+    <string name="off">Off</string>
+    <string name="play">Play</string>
+    <string name="pause">Pause</string>
+    <string name="fix">Edit</string>
+    <string name="settings">Settings</string>
+    <string name="summary">Summary</string>
+    <!-- 서재 -->
+    <string name="shelf_search">Search</string>
+    <string name="shelf_search_hint">Search titles, verses and text</string>
+    <string name="shelf_import">Import an audio file</string>
+    <string name="shelf_importing">Importing the file</string>
+    <string name="shelf_record">Record a sermon</string>
+    <string name="shelf_recording_now">Recording</string>
+    <string name="shelf_writing">Transcribing %1$d%%</string>
+    <string name="shelf_waiting">Not transcribed yet</string>
+    <string name="shelf_failed">Could not transcribe</string>
+    <string name="shelf_empty">No sermons yet</string>
+    <string name="shelf_empty_body">Tap the drop below to record. To add a file you already have, use import at the top.</string>
+    <string name="shelf_not_found">Nothing found</string>
+    <string name="shelf_not_found_body">Search looks at titles, Bible verses and the text.</string>
+    <!-- 녹음 -->
+    <string name="recording_title_hint">Sermon title</string>
+    <string name="recording_topic_hint">Key words or names (helps transcription)</string>
+    <string name="recording_start">Start recording</string>
+    <string name="recording_finish">Finish recording</string>
+    <string name="recording_hold">Hold to finish</string>
+    <string name="recording_discard">Discard</string>
+    <string name="recording_keep">Keep recording</string>
+    <string name="recording_discard_ask">Discard this recording?</string>
+    <string name="recording_discard_body">The %1$s recorded so far will be gone and cannot be restored.</string>
+    <string name="recording_mic_taken">A call or another app is using the microphone, so no sound is coming in. Recording continues when it ends.</string>
+    <string name="recording_mic_lost">The microphone was lost. Trying to get it back. Everything so far is saved.</string>
+    <string name="recording_on">Recording</string>
+    <string name="recording_silent">No sound is coming in</string>
+    <string name="recording_saving">Saving the recording</string>
+    <string name="recording_ended">Recording ended</string>
+    <string name="note_storage_full">Storage ran low, so the recording was saved and ended here.</string>
+    <string name="note_cut_off">The recording was cut off. Everything up to that moment was saved.</string>
+    <!-- 글로 옮기기 -->
+    <string name="writing_queued">Waiting for its turn</string>
+    <string name="writing_opening">Opening the model</string>
+    <string name="writing_writing">Transcribing</string>
+    <string name="writing_sorting">Sorting verses and outline</string>
+    <string name="writing_leave">You can use other apps meanwhile</string>
+    <string name="writing_done">The transcript is ready</string>
+    <string name="writing_service">Transcribing sermons</string>
+    <string name="writing_service_desc">This continues while you use other apps</string>
+    <string name="silent_body">This recording has not been transcribed yet.</string>
+    <string name="silent_start">Transcribe</string>
+    <string name="silent_no_model">To transcribe, download a speech model once.</string>
+    <string name="silent_get_model">Get a model</string>
+    <!-- 읽기 -->
+    <string name="tab_body">Text</string>
     <string name="tab_outline">Outline</string>
-    <string name="tab_actions">Tools</string>
-    <string name="sermon_metadata_title">Sermon Metadata</string>
-    <string name="metadata_length">Length</string>
-    <string name="metadata_date">Date Captured</string>
-    <string name="scriptural_badges">Scriptural Core Badges:</string>
-    <string name="live_recording_file">Live Recording File</string>
-    <string name="audio_source_ok">Audio source OK!</string>
-    <string name="audio_source_error">Underlying physical audio cache not found.</string>
-    <string name="executive_review_title">Sermon Executive Review</string>
-    <string name="summary_compiling">A summary is compiling... Make sure your transcription flow completed correctly.</string>
-    
-    <!-- Transcript Tab -->
-    <string name="aligning_records">Aligning translation index records...</string>
-    <string name="no_transcript">No transcript records. Capture elements or start manually.</string>
-    <string name="edit_segment_title">Edit Segment Draft</string>
-    <string name="save_modifications">Save Modifications</string>
-    <string name="dismiss">Dismiss</string>
-    <string name="speaker_default">Speaker</string>
-    <string name="tap_to_edit">Tap block to edit text</string>
-    
-    <!-- Outline Tab -->
-    <string name="homiletics_draft_title">Homiletics Study Draft</string>
-    <string name="re_compile">Re-Compile</string>
-    <string name="no_outline">No outline compiled yet. Tap \'Re-Compile Outline\' to process.</string>
-    
-    <!-- Actions Tab -->
-    <string name="ai_ops_title">Sermon Operations Desk</string>
-    <string name="theological_proofreading_title">Theological Context Proofreading</string>
-    <string name="theological_proofreading_desc">Removes repeated filler words, fixes common spacing and spelling slips, and rewrites spoken Bible references such as “chapter 3 verse 16” in the 3:16 form.</string>
-    <string name="recompile_outline_title">Recompile Sermon Outline</string>
-    <string name="recompile_outline_desc">Rebuilds the summary and the outline from the transcript as it is now, including your edits.</string>
-    <string name="exports_channels_title">Exports &amp; Sharing Channels</string>
-    <string name="copy_transcript">Copy Transcript</string>
-    <string name="copy_outline">Copy Outline</string>
-    <string name="share_package">Share Full Sermon Draft Package</string>
-    <string name="copied_toast">%1$s copied to clipboard!</string>
-
-    <!-- Whisper Manager -->
-    <string name="whisper_manager_title">Transcription Engine Model Settings</string>
-    <string name="storage_used">Local storage occupied:</string>
-    <string name="model_tiny_title">Whisper Tiny (Lightweight)</string>
-    <string name="model_tiny_desc">Very Fast, Low accuracy. Recommended for low-spec devices or quick checks.</string>
-    <string name="model_base_title">Whisper Base (Balanced)</string>
-    <string name="model_base_desc">Fast, Moderate accuracy. Standard choice for most sermons.</string>
-    <string name="model_small_title">Whisper Small (High Precision)</string>
-    <string name="model_small_desc">Slower, High accuracy. Best semantic alignment for deep homiletics.</string>
-    <string name="not_downloaded">Not Installed</string>
-    <string name="downloading">Downloading (%1$d%%)</string>
-    <string name="downloaded">Installed</string>
-    <string name="download_button">Install (%1$s)</string>
-    <string name="delete_button">Delete Model</string>
-    <string name="selected_label">Active</string>
-    <string name="select_label">Select</string>
-    <string name="whisper_info">Download a model once, then every recording is transcribed, summarized, and outlined entirely on your device — no internet required.</string>
-    <string name="whisper_info_aikey">All features run fully offline on your device.</string>
-    <string name="toast_download_start">Downloading Whisper %1$s model...</string>
-    <string name="toast_download_success">Whisper %1$s model successfully downloaded!</string>
-    <string name="toast_download_failed">Failed to download model. Check network settings.</string>
-    <string name="toast_delete_success">Whisper %1$s model removed to free up space.</string>
-    
-    <!-- Audio Import Strings -->
-    <string name="import_audio">Import Audio</string>
-    <string name="toast_import_success">Sermon imported successfully: %1$s</string>
-    <string name="toast_import_failed">Failed to import audio file.</string>
-
-    <!-- Onboarding -->
-    <string name="onboarding_offline_badge">100% OFFLINE</string>
-    <string name="onboarding_welcome_title">Turn your sermons into text — privately, on your device</string>
-    <string name="onboarding_welcome_body">Pulpit Ink transcribes your recordings entirely on this phone. Nothing is uploaded, so your sermons stay yours.</string>
-    <string name="onboarding_model_section_title">Set up your transcription model</string>
-    <string name="onboarding_model_intro">To start transcribing, download the base model once.</string>
-    <string name="onboarding_model_downloading">Downloading the transcription model…</string>
-    <string name="onboarding_model_ready">Your transcription model is ready</string>
-    <string name="onboarding_download">Download base model</string>
-    <string name="onboarding_wifi_note">The model is about 142 MB. We recommend Wi-Fi for the first download. You only need to do this once.</string>
-    <string name="onboarding_model_choice_note">Prefer a lighter or more accurate model? You can switch anytime in Settings.</string>
-    <string name="onboarding_start">Get started</string>
-    <string name="onboarding_skip">Set up later</string>
-    <string name="mic_permission_required">Microphone permission is needed to record a sermon.</string>
-    <string name="rename_sermon">Edit title</string>
-    <string name="share_chooser_title">Share sermon notes</string>
-    <string name="share_section_summary">Summary</string>
-    <string name="share_section_outline">Outline</string>
-    <string name="share_section_transcript">Transcript</string>
-    <string name="transcription_language_title">Sermon language</string>
-    <string name="transcription_language_desc">The language the speech engine expects to hear. Applies to recordings transcribed from now on.</string>
-    <string name="transcription_language_device">Same as the device language</string>
-    <string name="transcription_language_korean">Korean</string>
-    <string name="transcription_language_english">English</string>
-    <string name="transcription_language_auto">Detect automatically</string>
+    <string name="outline_empty">No outline yet. You can make one from the menu.</string>
+    <string name="choose_sentence">Choose a sentence</string>
+    <string name="listen_here">Listen from here</string>
+    <string name="player_position">Playback position</string>
+    <string name="copy_body">Copy the text</string>
+    <string name="copy_outline">Copy the outline</string>
+    <string name="tidy">Tidy the text</string>
+    <string name="tidy_body">Removes repeated fillers and fixes spacing and verse notation.</string>
+    <string name="outline_again">Rebuild summary and outline</string>
+    <string name="outline_again_body">Uses the text as you have edited it.</string>
+    <string name="write_again">Transcribe from the start</string>
+    <string name="write_again_body">Transcribes the recording again with the model chosen in settings.</string>
+    <string name="write_again_ask">Transcribe again from the start?</string>
+    <string name="write_again_warn">When it finishes, the new text replaces the current one, including your edits.</string>
+    <string name="delete_ask">Delete this sermon?</string>
+    <string name="delete_body">The recording and text of “%1$s” will be gone and cannot be restored.</string>
+    <!-- 알림 말 -->
+    <string name="said_copied">Copied</string>
+    <string name="said_deleted">Deleted</string>
+    <string name="said_tidied">The text is tidied</string>
+    <string name="said_outlined">Summary and outline rebuilt</string>
+    <string name="said_failed">That did not work. Please try again.</string>
+    <string name="said_recovered">A recording that was cut off has been recovered</string>
+    <string name="said_import_failed">The audio in this file could not be read</string>
+    <string name="said_mic_permission">Recording needs the microphone permission. You can turn it on in the phone settings.</string>
+    <string name="said_mic_busy">The microphone could not be opened. Check whether a call or another app is using it.</string>
+    <string name="said_no_space">Not enough storage. Free some space and try again.</string>
+    <string name="said_model_ready">The model is ready</string>
+    <string name="said_download_failed">The model could not be downloaded. Check your connection.</string>
+    <!-- 모델과 설정 -->
+    <string name="model_tiny_title">Light model</string>
+    <string name="model_tiny_desc">Fast, with more mistakes</string>
+    <string name="model_base_title">Standard model</string>
+    <string name="model_base_desc">Balanced speed and accuracy</string>
+    <string name="model_small_title">Careful model</string>
+    <string name="model_small_desc">Most accurate, but slow</string>
+    <string name="model_get">Get</string>
+    <string name="model_percent">Downloading %1$d%%</string>
+    <string name="model_downloading">Downloading a speech model</string>
+    <string name="model_remove_ask">Delete the %1$s?</string>
+    <string name="model_remove_body">This frees %1$s. You can download it again anytime.</string>
+    <string name="set_models">Speech model</string>
+    <string name="set_models_body">Once downloaded, transcription works without the internet.</string>
+    <string name="set_language">Sermon language</string>
+    <string name="set_language_body">Applies to recordings transcribed from now on.</string>
+    <string name="set_language_device">Device language</string>
+    <string name="set_language_ko">Korean</string>
+    <string name="set_language_en">English</string>
+    <string name="set_language_auto">Detect</string>
+    <string name="set_sound">Sound clean-up</string>
+    <string name="set_sound_body">How the sound is prepared before transcribing. The recording itself is not changed.</string>
+    <string name="set_sound_sermon">Sermon</string>
+    <string name="set_sound_noisy">Noisy place</string>
+    <string name="set_sound_basic">Light</string>
+    <string name="set_sound_none">None</string>
+    <string name="set_live">Transcribe while recording</string>
+    <string name="set_live_body">Less waiting afterwards. Uses more battery.</string>
+    <string name="set_haptics">Vibration</string>
+    <string name="set_haptics_body">A short buzz when a recording is finished.</string>
+    <string name="set_about">About</string>
+    <string name="set_private">Recordings and text stay on this device. The internet is used only to download models.</string>
+    <string name="set_version">Version %1$s</string>
+    <string name="set_licenses">Open source licenses</string>
+    <!-- 첫 화면 -->
+    <string name="welcome_title">Record a sermon.\nThis device writes it down.</string>
+    <string name="welcome_body">Neither the recording nor the text leaves your device.</string>
+    <string name="welcome_model">You need to download a 142 MB speech model once. Wi-Fi is recommended.</string>
+    <string name="welcome_ready">Ready to transcribe.</string>
+    <string name="welcome_get">Get the model</string>
+    <string name="welcome_later">Later</string>
+    <string name="welcome_look">Look around first</string>
+    <string name="welcome_start">Start</string>
+    <!-- 알림 묶음 이름 -->
+    <string name="channel_recording">Recording</string>
+    <string name="channel_writing">Transcription</string>
+    <string name="channel_model">Model download</string>
 </resources>

@@ -96,6 +96,7 @@ class WhisperModelManager(private val context: Context) {
                             }
                         }
                         outputStream.flush()
+                        if (contentLength > 0 && totalBytesRead != contentLength) throw java.io.IOException("Download ended early: $totalBytesRead of $contentLength")
                     }
                 }
             }
@@ -114,10 +115,11 @@ class WhisperModelManager(private val context: Context) {
             return@withContext false
 
         } catch (e: Exception) {
-            Log.e(TAG, "Error downloading model ${config.modelKey}", e)
             if (tempFile.exists()) {
                 tempFile.delete()
             }
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            Log.e(TAG, "Error downloading model ${config.modelKey}", e)
             return@withContext false
         }
     }

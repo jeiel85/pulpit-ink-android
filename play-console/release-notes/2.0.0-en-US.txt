@@ -1,0 +1,10 @@
+Rebuilt from the ground up, with recordings that survive.
+
+• Your voice falls into water as ink, and stays as one brush stroke.
+• If the app closes while recording, everything so far is saved and recovered.
+• Saves by itself when storage runs low, and tells you when no sound comes in.
+• Sentences appear as they are transcribed.
+• Read in paragraphs and follow along while listening.
+• Search covers the text and verses.
+• Sermons are kept out of Google backup.
+Your recordings and text carry over.

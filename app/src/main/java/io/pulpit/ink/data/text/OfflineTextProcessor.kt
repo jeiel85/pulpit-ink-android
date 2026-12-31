@@ -17,6 +17,7 @@ import java.util.regex.Pattern
 object OfflineTextProcessor {
     private const val TAG = "OfflineTextProcessor"
     private const val MAX_SHORT_SUMMARY_CHARS = 400
+    private const val MAX_OUTLINE_POINTS = 8
 
     // Standard Korean Bible Books mapping: Full Name -> Preferred Abbreviation
     private val bibleBooks = mapOf(
@@ -303,6 +304,14 @@ object OfflineTextProcessor {
         val paragraphs = transcript.split(Regex("\\n{2,}"))
             .map { it.trim() }
             .filter { it.isNotEmpty() }
+            .let { all ->
+                // An hour-long sermon has dozens of paragraphs. Fold neighbours together so
+                // the outline stays something you can take in at a glance.
+                if (all.size <= MAX_OUTLINE_POINTS) all
+                else List(MAX_OUTLINE_POINTS) { k ->
+                    all.subList(all.size * k / MAX_OUTLINE_POINTS, all.size * (k + 1) / MAX_OUTLINE_POINTS).joinToString(" ")
+                }
+            }
 
         val sentences = transcript.split(Regex("(?<=[.?!])\\s+"))
             .map { it.trim() }

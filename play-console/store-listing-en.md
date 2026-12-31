@@ -19,49 +19,39 @@ Pulpit Ink: Sermon Transcribe
 ## Short description (max 80 chars)
 
 ```
-Record a sermon; get an on-device transcript, scripture list and outline.
+Record a sermon and this device writes it down, with verses and an outline.
 ```
 
-(73 chars)
+(75 chars)
 
 ## Full description (max 4000 chars)
 
 ```
-Pulpit Ink is a sermon recording and note-taking app for pastors, seminarians, and anyone who wants a written record of a spoken message. Record a sermon and a Whisper speech-recognition model downloaded to your device transcribes it, then the app lists the scripture references and drafts an outline — all on the device. Recordings and transcripts are never sent anywhere.
+Record a sermon and the voice falls into water as ink, then stays as a single brush stroke. When you finish, a speech model downloaded to your device turns that voice into text. Neither the recording nor the text leaves your device.
 
-KEY FEATURES
+■ Recordings that survive
+Sound is written to the file as it comes in. If the app or the phone shuts down while recording, the sermon up to that moment is kept and recovered the next time you open the app. Recording continues with the screen off, and it saves and ends by itself when storage runs low. If a call or another app takes the microphone, the screen and the notification tell you.
 
-■ One-tap sermon recording
-Grant the microphone permission and start recording right away. Elapsed time and input status are shown while recording, and recording continues with a notification when the screen is off. You can also import an audio file you already have.
+■ Made for a dim chapel
+The screen darkens when it is left alone. Finishing takes a long press, so a stray touch cannot end the recording.
 
-■ Transcription on your device
-When recording ends, a Whisper model on your device (tiny / base / small) transcribes the sermon. You download the model once (75 MB to 466 MB); after that no internet connection is needed. Choose the sermon language: device language, Korean, English, or automatic detection.
+■ Watch speech become text
+Sentences rise on the screen as they are transcribed, and the work continues while you use other apps. Download a speech model once (75 MB to 466 MB, your choice); after that no internet is needed. Choose the sermon language: device language, Korean, English, or automatic detection.
 
-■ Scripture references
-Korean scripture citations in the transcript are rewritten in the standard form (for example 요한복음 3:16) and collected into a list.
+■ Read, listen and correct
+The text is grouped into paragraphs at the speaker's pauses. While you listen, the sentence being spoken turns gold. Tap a sentence to listen from there or to correct it.
 
-■ Summary and outline
-The app picks the sentences that open, develop and close the message and arranges them as a markdown outline. Rebuild it anytime after editing the transcript.
+■ Verses and outline
+Korean scripture citations are written in the standard form (for example 요한복음 3:16) and listed. The summary and outline are built from sentences in the sermon itself, and can be rebuilt after you edit the text.
 
-■ Library and search
-Every sermon is stored on the device and can be found by title, summary, or keyword.
+■ Your library
+Each sermon is shown with the stroke its voice drew. Search titles, verses and the text itself. Import audio files you already have. Copy the text or outline, or share them to another app.
 
-■ Edit, copy, share
-Edit the transcript block by block. Copy the transcript or the outline, or share them to another app (notes, messengers, email).
+■ Privacy
+Recordings and text are stored only on your device, and everything is processed there. The internet is used only to download the speech model. No sign-up, no ads, no analytics.
 
-WHO IT'S FOR
-
-- Pastors and ministers preparing weekly sermons
-- Lay preachers who want a written record of their messages
-- Seminary students taking notes of lectures and Bible studies
-
-PRIVACY & SECURITY
-
-Recorded audio and transcripts are stored only on your device, and transcription, summary and outline are all produced on the device. The internet is used only to download the Whisper model file. There is no sign-up, no advertising and no analytics. See the privacy policy for details.
-
-GOOD TO KNOW
-
-Transcription accuracy and speed depend on your device, the model you choose and the recording quality. Long sermons can take a while to transcribe. Scripture detection works with Korean book names; English book names are not supported yet.
+■ Good to know
+Accuracy and speed depend on your device, the model you choose and the recording. Long sermons can take a while. Scripture detection works with Korean book names; English book names are not supported yet.
 ```
 
 ## Additional metadata

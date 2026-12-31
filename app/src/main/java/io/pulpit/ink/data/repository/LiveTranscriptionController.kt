@@ -22,8 +22,8 @@ import java.util.concurrent.CountDownLatch
  * in memory.
  *
  * Important guarantees:
- *  - Audio capture (PcmAudioRecorder) is independent: if anything here fails, the WAV on
- *    disk is still a complete recording and the caller can fall back to post-hoc transcribe.
+ *  - Audio capture (SermonRecorder) is independent: if anything here fails, the file on
+ *    disk is still a complete recording and the caller transcribes it afterwards instead.
  *  - Peak memory is bounded to ~one chunk via [PcmChunkQueue] (front-draining), not the
  *    whole session.
  */
@@ -140,6 +140,7 @@ class LiveTranscriptionController(
             if (aborted) {
                 Log.i(TAG, "Live transcription aborted — skipping finalize")
             } else {
+                tell(Writing.Stage.SORTING)
                 // Final NLP + persist. Done even if no chunks produced text (handled as silent).
                 runBlocking { repository.finalizeLiveTranscription(jobId, segments) }
                 Log.i(TAG, "Live transcription finalized. segments=${segments.size}")
@@ -163,6 +164,7 @@ class LiveTranscriptionController(
                 contextPtr = 0L
             }
             running = false
+            SermonRepository.setWriting(jobId, null)
             doneLatch.countDown()
         }
     }
@@ -186,6 +188,14 @@ class LiveTranscriptionController(
             }
         }
         chunkStartSec = chunkEndSec
+        tell(Writing.Stage.WRITING)
+    }
+
+    /** Lets the screens show what has been written so far. */
+    private fun tell(stage: Writing.Stage) {
+        val waiting = queue.available()
+        val percent = if (processedSamples + waiting == 0L) 0 else (processedSamples * 100 / (processedSamples + waiting)).toInt()
+        SermonRepository.setWriting(jobId, Writing(stage, percent, chunkStartSec, segments.takeLast(Writing.KEPT_LINES)))
     }
 
     /**

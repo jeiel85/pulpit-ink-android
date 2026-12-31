@@ -6,6 +6,8 @@ enum class WhisperModelConfig(
     val modelKey: String,
     val filename: String,
     val sizeDisplay: String,
+    /** Rough size, used to check free space before downloading. */
+    val bytes: Long,
     val downloadUrl: String,
     val titleResId: Int,
     val descResId: Int
@@ -14,6 +16,7 @@ enum class WhisperModelConfig(
         modelKey = "tiny",
         filename = "ggml-tiny.bin",
         sizeDisplay = "75 MB",
+        bytes = 78_000_000L,
         downloadUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin",
         titleResId = R.string.model_tiny_title,
         descResId = R.string.model_tiny_desc
@@ -22,6 +25,7 @@ enum class WhisperModelConfig(
         modelKey = "base",
         filename = "ggml-base.bin",
         sizeDisplay = "142 MB",
+        bytes = 148_000_000L,
         downloadUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
         titleResId = R.string.model_base_title,
         descResId = R.string.model_base_desc
@@ -30,6 +34,7 @@ enum class WhisperModelConfig(
         modelKey = "small",
         filename = "ggml-small.bin",
         sizeDisplay = "466 MB",
+        bytes = 488_000_000L,
         downloadUrl = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.bin",
         titleResId = R.string.model_small_title,
         descResId = R.string.model_small_desc

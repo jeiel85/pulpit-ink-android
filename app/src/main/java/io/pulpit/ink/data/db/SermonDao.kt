@@ -40,6 +40,9 @@ interface SermonDao {
     @Query("UPDATE sermon_segments SET text = :text WHERE id = :segmentId")
     suspend fun updateSegmentText(segmentId: Int, text: String)
 
+    @Query("SELECT * FROM sermon_segments WHERE text LIKE :pattern ESCAPE '\\' ORDER BY jobId, startSec")
+    suspend fun findSegments(pattern: String): List<SermonSegment>
+
     @Query("DELETE FROM sermon_segments WHERE jobId = :jobId")
     suspend fun deleteSegmentsByJobId(jobId: String)
 }

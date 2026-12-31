@@ -8,11 +8,11 @@
 |---|---|
 | Application ID | `io.pulpit.ink` |
 | 앱 이름 | Pulpit Ink |
-| Version Code | 6 |
-| Version Name | 1.4.0 |
+| Version Code | 17 |
+| Version Name | 2.0.0 |
 | Min SDK | 24 (Android 7.0) |
 | Target SDK | 36 |
-| 권한 | `INTERNET`, `RECORD_AUDIO` |
+| 권한 | `INTERNET`, `RECORD_AUDIO`, `WAKE_LOCK`, `FOREGROUND_SERVICE`(마이크·데이터 동기화), `POST_NOTIFICATIONS` |
 | 서명 키 | `.keystore/pulpitink-release.jks` (alias `pulpitink`) — 자세한 정보는 [KEYSTORE_BACKUP.md](../.keystore/KEYSTORE_BACKUP.md) |
 
 ## 파일 색인

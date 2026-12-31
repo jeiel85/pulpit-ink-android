@@ -8,27 +8,32 @@ Play Console 메인 스토어 등록정보에 업로드해야 할 이미지·동
 |---|---|---|---|
 | 앱 아이콘 | 512 × 512 PNG (32-bit, 알파 채널 허용) | ✅ 준비됨 | [assets/icon-512.png](assets/icon-512.png) |
 | 그래픽 이미지 (Feature graphic) | 1024 × 500 JPG/PNG (24-bit) | ✅ 준비됨 | [assets/feature-graphic-1024x500.png](assets/feature-graphic-1024x500.png) |
-| 스크린샷 (휴대전화 또는 태블릿) | 최소 2개, 최대 8개 | ✅ 준비됨 (10인치 태블릿 7장) | [assets/screenshots/tablet-10/](assets/screenshots/tablet-10/) |
+| 스크린샷 (휴대전화) | 2~8개 | ✅ 6장 (1080×2160) | [assets/screenshots/phone/](assets/screenshots/phone/) |
+| 스크린샷 (10인치 태블릿) | 2~8개 | ✅ 4장 (1600×2560) | [assets/screenshots/tablet-10/](assets/screenshots/tablet-10/) |
 
-> Play Console은 휴대전화 스크린샷이 없어도 태블릿 스크린샷만으로 등록 가능하지만, 휴대전화 스크린샷이 있으면 휴대전화 사용자 대상 노출이 더 잘됩니다. 휴대전화 스크린샷이 필요해지면 동일한 자동 캡처 흐름을 폰 디바이스에서 다시 실행하면 됩니다.
+## 스크린샷 (2.0.0)
 
-## 준비된 스크린샷 (10인치 태블릿, 2560 × 1600 가로)
+앱의 셰이더와 앱의 화면으로 만듭니다. 내용은 지어낸 설교이며 실제 사람의 녹음이 아닙니다.
 
-| # | 파일 | 화면 |
+```powershell
+python tools/store/shots.py scenes
+.\gradlew :app:testDebugUnitTest --tests '*StoreShotsTest*'
+python tools/store/shots.py sheets
+```
+
+| 순서 | 파일 | 화면 |
 |---|---|---|
-| 1 | `01-home-empty.png` | 빈 보관함 — "설교 보관함이 비어 있습니다" + 검색바 + 설교 녹음 CTA |
-| 2 | `02-whisper-manager.png` | Whisper 모델 관리 — Tiny / Base (사용 중) / Small 다운로드 UI |
-| 3 | `03-recording-configure.png` | 설교 메타데이터 설정 — 제목·신학적 주제 입력 + 마이크 버튼 |
-| 4 | `04-recording-live.png` | 실시간 녹음 — 보라색 파형, 빨간 카운터 `00:02`, 취소/전사 요청 버튼 |
-| 5 | `05-after-record.png` | 보관함 with 설교 항목 — 기기에서 만든 제목·요약·성경 구절 태그 + "전사 완료" 배지 |
-| 6 | `06-detail-brief.png` | 디테일 — 4탭(요약/전사 에디터/AI 개요서/AI 작업) + 추출된 성경 구절 + 오디오 플레이어 |
-| 7 | `07-detail-outline.png` | AI 아웃라인 — 이사야 40:31 인용 + 서론/본론 마크다운 |
+| 1 | `1-recording.png` | 녹음 — 목소리가 잉크로 번지고 붓줄로 적힘 |
+| 2 | `2-writing.png` | 글로 옮기는 중 — 받아 적은 문장이 떠오름 |
+| 3 | `3-listening.png` | 들으며 읽기 — 지금 문장이 금빛 |
+| 4 | `4-shelf.png` | 설교 서재 — 설교마다 붓줄 |
+| 5 | `5-outline.png` | 요약과 개요 |
+| 6 | `6-ready.png` | 녹음 시작 전 |
 
 ## 선택 자산
 
 | 자산 | 규격 | 비고 |
 |---|---|---|
-| 휴대전화 스크린샷 | 9:16, 1080×1920 권장 | 추후 필요시 폰에 같은 빌드 설치 후 동일 캡처 흐름 재실행. |
 | 7인치 태블릿 스크린샷 | 16:10 | 현재 10인치 자산이 7인치 자리에도 그대로 통과 가능. |
 | 홍보 동영상 | YouTube URL | 30초~2분. 미보유. |
 
@@ -41,25 +46,15 @@ play-console/assets/
 ├─ adaptive-foreground-1024.png    ← Android adaptive icon (참고용)
 ├─ adaptive-background-1024.png    ← 〃
 ├─ feature-graphic-1024x500.png    ← Play Store 그래픽 이미지
-├─ landing-hero-1600x900.png       ← GitHub Pages 히어로 (used in docs/)
-├─ generate_assets.py              ← 모든 브랜드 자산 재생성 스크립트
+├─ landing-hero-1600x900.png       ← 넓은 대표 그림
 └─ screenshots/
-   └─ tablet-10/
-      ├─ 01-home-empty.png
-      ├─ 02-whisper-manager.png
-      ├─ 03-recording-configure.png
-      ├─ 04-recording-live.png
-      ├─ 05-after-record.png
-      ├─ 06-detail-brief.png
-      └─ 07-detail-outline.png
+   ├─ phone/                       ← 6장
+   └─ tablet-10/                   ← 4장
 ```
 
 ## 자산 재생성
 
-브랜드 자산(아이콘·그래픽·히어로)을 디자인 수정 후 다시 만들고 싶으면:
+- 아이콘: `python tools/ink/icon.py` — 앱의 잉크 셰이더로 방울 속 무늬를 그려 모든 크기를 만듭니다.
+- 스크린샷·대표 그림·소개 페이지 그림: 위의 `tools/store/shots.py` 세 단계.
 
-```powershell
-python play-console/assets/generate_assets.py
-```
-
-스크립트 한 번 실행으로 모든 PNG가 재생성됩니다. 스크린샷은 디바이스에서 직접 캡처해야 합니다.
+셰이더를 그리는 데 헤드리스 Chrome을, 화면을 얹는 데 Robolectric을 쓰므로 기기가 필요 없습니다.

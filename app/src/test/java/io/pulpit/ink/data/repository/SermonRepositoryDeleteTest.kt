@@ -31,6 +31,7 @@ class SermonRepositoryDeleteTest {
         override suspend fun deleteJobById(jobId: String) { jobs.remove(jobId) }
         override suspend fun insertSegments(segments: List<SermonSegment>) {}
         override suspend fun updateSegmentText(segmentId: Int, text: String) {}
+        override suspend fun findSegments(pattern: String): List<SermonSegment> = emptyList()
         override suspend fun deleteSegmentsByJobId(jobId: String) {}
     }
 

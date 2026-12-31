@@ -22,14 +22,15 @@ android {
     applicationId = "io.pulpit.ink"
     minSdk = 24
     targetSdk = 36
-    versionCode = 16
-    versionName = "1.8.5"
+    versionCode = 17
+    versionName = "2.0.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
     ndk {
       // Modern Android devices only. armeabi-v7a still covered for legacy phones.
-      abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+      // -Pabi=arm64-v8a narrows a local test build to one ABI; releases never pass it.
+      abiFilters += (findProperty("abi") as String?)?.split(",") ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64")
     }
 
     externalNativeBuild {
@@ -85,7 +86,9 @@ android {
         signingConfigs.getByName("debugConfig")
       }
     }
+    // Installs next to the released app instead of replacing it.
     debug {
+      applicationIdSuffix = ".debug"
       signingConfig = signingConfigs.getByName("debugConfig")
     }
   }
@@ -97,7 +100,16 @@ android {
     compose = true
     buildConfig = true
   }
-  testOptions { unitTests { isIncludeAndroidResources = true } }
+  testOptions {
+    unitTests {
+      isIncludeAndroidResources = true
+      all {
+        it.systemProperty("robolectric.graphicsMode", "NATIVE")
+        it.systemProperty("roborazzi.test.record", "true")
+        it.maxHeapSize = "2g"
+      }
+    }
+  }
 }
 
 // Some unused dependencies are commented out below instead of being removed.
