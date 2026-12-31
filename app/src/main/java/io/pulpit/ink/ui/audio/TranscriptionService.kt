@@ -32,10 +32,12 @@ class TranscriptionService : Service() {
 
     // Work handed to the runner that this service is still waiting on. Main thread only.
     private val watching = HashSet<Job>()
+    private var lastStart = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
         // Started with startForegroundService(): startForeground() has to come first.
         val inForeground = enterForeground()
 
@@ -81,7 +83,8 @@ class TranscriptionService : Service() {
     private fun stopIfIdle() {
         if (watching.isNotEmpty()) return
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        // Not while a start that has not arrived yet carries another sermon.
+        stopSelf(lastStart)
     }
 
     /**

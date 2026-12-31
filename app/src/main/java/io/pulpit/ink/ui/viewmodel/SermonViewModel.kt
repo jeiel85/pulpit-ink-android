@@ -215,7 +215,7 @@ class SermonViewModel(private val context: Context, private val repository: Serm
     private val _installed = MutableStateFlow(WhisperModelConfig.entries.filter { models.isModelDownloaded(it) }.map { it.modelKey }.toSet())
     val installed = _installed.asStateFlow()
     val downloads = ModelDownloadService.downloads
-    val model = MutableStateFlow(prefs.getString("selected_model", null) ?: _installed.value.firstOrNull() ?: "base")
+    val model = MutableStateFlow(WhisperOptions.modelKey(prefs.getString("selected_model", null), _installed.value))
     val haptics = MutableStateFlow(prefs.getBoolean("haptic_feedback_enabled", true))
     val preset = MutableStateFlow(prefs.getString("selected_audio_preset", "sermon") ?: "sermon")
     val live = MutableStateFlow(prefs.getBoolean("incremental_transcription", false))
