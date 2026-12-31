@@ -55,6 +55,7 @@
     <string name="recording_saving">녹음을 저장하고 있어요</string>
     <string name="recording_ended">녹음을 마쳤어요</string>
     <string name="note_storage_full">저장 공간이 모자라 여기까지 저장하고 마쳤어요.</string>
+    <string name="note_broken">녹음 장치에 문제가 생겨 여기까지 저장하고 마쳤어요.</string>
     <string name="note_cut_off">녹음이 도중에 끊겼어요. 끊기기 전까지는 모두 저장했어요.</string>
     <!-- 글로 옮기기 -->
     <string name="writing_queued">차례를 기다리고 있어요</string>

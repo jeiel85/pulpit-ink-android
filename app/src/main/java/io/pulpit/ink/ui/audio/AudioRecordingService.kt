@@ -180,8 +180,9 @@ class AudioRecordingService : Service() {
             SermonRecorder.Trouble.MIC_LOST -> _trouble.value = Trouble.MIC_LOST
             SermonRecorder.Trouble.MIC_BACK -> _trouble.value = null
             SermonRecorder.Trouble.STORAGE_FULL -> end(null, null, note = getString(R.string.note_storage_full))
+            SermonRecorder.Trouble.BROKEN -> end(null, null, note = getString(R.string.note_broken))
         }
-        if (_isRecording.value) showNotification()
+        if (_isRecording.value && !ending) showNotification()
     }
 
     /** 통화나 다른 앱이 마이크를 쓰면 안드로이드는 오류 없이 무음을 준다. 그 사실을 화면과 알림에 알린다. */
@@ -250,7 +251,7 @@ class AudioRecordingService : Service() {
     /** 넘겨 듣기 좋은 .m4a로 옮겨 담는다. 안 되면 이어 쓴 파일을 그대로 쓴다. */
     private suspend fun polish(session: Session, seconds: Double) {
         try {
-            RecordingFinisher.finish(session.file, seconds)?.let { repository.updateJobAudio(session.jobId, it.file.absolutePath, it.seconds) }
+            RecordingFinisher.finish(session.file, seconds)?.let { repository.updateJobAudio(session.jobId, it) }
         } catch (e: Exception) { Log.e(TAG, "Keeping the raw recording", e) }
     }
 

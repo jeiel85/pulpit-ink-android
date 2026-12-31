@@ -18,7 +18,8 @@ internal class FakeSermonDao : SermonDao {
     override suspend fun getSegmentsByJobId(jobId: String): List<SermonSegment> =
         segments.filter { it.jobId == jobId }.sortedBy { it.startSec }
     override suspend fun insertJob(job: SermonJob) { jobs[job.id] = job }
-    override suspend fun updateJob(job: SermonJob) { jobs[job.id] = job }
+    var onUpdate: () -> Unit = {}
+    override suspend fun updateJob(job: SermonJob) { onUpdate(); jobs[job.id] = job }
     override suspend fun deleteJobById(jobId: String) { jobs.remove(jobId) }
     override suspend fun insertSegments(segments: List<SermonSegment>) { this.segments.addAll(segments) }
     override suspend fun findSegments(pattern: String): List<SermonSegment> =

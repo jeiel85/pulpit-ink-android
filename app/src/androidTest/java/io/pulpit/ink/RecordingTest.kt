@@ -42,8 +42,44 @@ class RecordingTest {
         assertEquals("m4a", done!!.file.extension)
         assertEquals(12.0, done.seconds, 0.3)
         assertEquals(12.0, decodedSeconds(done.file), 0.5)
+        assertTrue("목록에 새 자리를 적기 전에는 원본이 남아 있어야 한다", source.exists())
+        done.dropSource()
         assertFalse(source.exists())
         done.file.delete()
+    }
+
+    /** 실제 마이크를 열되, 저장하는 소리는 [wave]로 덮어쓴다. */
+    private fun live(name: String, millis: Long, troubles: MutableList<SermonRecorder.Trouble>, wave: (ShortArray, Int) -> Unit): Pair<File, Double> {
+        val file = File(context.filesDir, name); val before = SermonRecorder.synthetic
+        SermonRecorder.synthetic = wave
+        try {
+            val recorder = SermonRecorder({ _, _ -> }) { synchronized(troubles) { troubles += it } }
+            assertTrue("마이크 권한이 필요하다", recorder.start(file))
+            Thread.sleep(millis)
+            return file to recorder.stop()
+        } finally { SermonRecorder.synthetic = before }
+    }
+
+    @Test
+    fun brokenEncoderIsReopenedAndTheRecordingGoesOn() {
+        var chunks = 0; val troubles = mutableListOf<SermonRecorder.Trouble>()
+        val (file, seconds) = live("reopen_test.aac", 3000, troubles) { chunk, count ->
+            if (++chunks == 12 || chunks == 30) throw IllegalStateException("encoder died")
+            chunk.fill(0, 0, count)
+        }
+        assertTrue("$troubles", troubles.isEmpty())
+        assertTrue("recorded ${seconds}s", seconds > 2.0)
+        val done = RecordingFinisher.finish(file, seconds)!!
+        assertEquals("다시 연 뒤의 소리도 같은 파일에 있어야 한다", seconds, decodedSeconds(done.file), 0.5)
+        done.dropSource(); done.file.delete()
+    }
+
+    @Test
+    fun recorderThatCannotGoOnSaysSo() {
+        val troubles = mutableListOf<SermonRecorder.Trouble>()
+        val (file, _) = live("broken_test.aac", 2500, troubles) { _, _ -> throw IllegalStateException("encoder died") }
+        assertEquals(listOf(SermonRecorder.Trouble.BROKEN), troubles)
+        file.delete()
     }
 
     @Test
@@ -63,6 +99,6 @@ class RecordingTest {
         assertNotNull(done)
         assertTrue("kept ${done!!.seconds}s", done.seconds in 8.5..11.5)
         assertEquals(done.seconds, decodedSeconds(done.file), 0.6)
-        done.file.delete()
+        done.dropSource(); done.file.delete()
     }
 }

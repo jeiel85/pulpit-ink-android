@@ -46,6 +46,36 @@ class SermonRepositoryRecoveryTest {
         assertNotNull(job.errorMessage)
     }
 
+    /** 새 자리를 적는 순간에 앱이 꺼져도 목록이 가리키는 파일은 늘 있어야 한다. */
+    @Test
+    fun originalIsRemovedOnlyAfterTheListPointsAtTheNewFile() = runBlocking {
+        val aac = folder.newFile("a.aac"); val m4a = folder.newFile("a.m4a"); var there = false
+        repository.beginRecording("a", "주일 설교", aac.path)
+        dao.onUpdate = { there = aac.exists() }
+        repository.updateJobAudio("a", RecordingFinisher.Finished(m4a, 12.0, aac))
+        assertTrue("목록을 고칠 때까지 원본이 있어야 한다", there)
+        assertEquals(m4a.absolutePath, dao.jobs["a"]!!.audioPath)
+        assertFalse(aac.exists()); assertTrue(m4a.exists())
+    }
+
+    @Test
+    fun originalStaysWhenTheListCannotBeUpdated() = runBlocking {
+        val aac = folder.newFile("a.aac"); val m4a = folder.newFile("a.m4a")
+        repository.beginRecording("a", "주일 설교", aac.path)
+        dao.onUpdate = { throw IllegalStateException("disk full") }
+        try { repository.updateJobAudio("a", RecordingFinisher.Finished(m4a, 12.0, aac)) } catch (_: IllegalStateException) {}
+        assertEquals(aac.path, dao.jobs["a"]!!.audioPath)
+        assertTrue(aac.exists())
+    }
+
+    @Test
+    fun deletingARecordingRemovesBothForms() = runBlocking {
+        val aac = folder.newFile("a.aac"); val m4a = folder.newFile("a.m4a"); val other = folder.newFile("b.m4a")
+        repository.beginRecording("a", "주일 설교", aac.path)
+        repository.deleteJob("a", listOf(folder.root))
+        assertFalse(aac.exists()); assertFalse(m4a.exists()); assertTrue(other.exists())
+    }
+
     @Test
     fun runningRecordingIsLeftAlone() = runBlocking {
         repository.beginRecording("a", "주일 설교", "/r/a.aac")

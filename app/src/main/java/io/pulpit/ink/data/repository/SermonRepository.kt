@@ -52,6 +52,8 @@ class SermonRepository(private val sermonDao: SermonDao) {
                     if (audio.exists() && !audio.delete()) {
                         android.util.Log.w("SermonRepository", "Could not delete audio for job $jobId")
                     }
+                    // A recording being moved from .aac to .m4a exists twice for a moment.
+                    if (audio.extension == "aac" || audio.extension == "m4a") listOf("aac", "m4a").forEach { File(audio.parentFile, "${audio.nameWithoutExtension}.$it").delete() }
                     ownedAudioRoots.forEach { VoiceInk.file(it, jobId).delete() }
                 }
             }
@@ -104,6 +106,7 @@ class SermonRepository(private val sermonDao: SermonDao) {
                 status = "Failed", errorMessage = msg,
                 audioPath = kept?.file?.absolutePath ?: job.audioPath, durationSec = kept?.seconds ?: job.durationSec
             ))
+            kept?.dropSource()
         }
     }
 
@@ -132,6 +135,7 @@ class SermonRepository(private val sermonDao: SermonDao) {
                     status = "Pending", audioPath = kept.file.absolutePath, durationSec = kept.seconds,
                     errorMessage = if (isKo) "녹음이 도중에 끊겼어요. 끊기기 전까지는 모두 저장했어요." else "The recording was cut off. Everything up to that moment was saved."
                 ))
+                kept.dropSource()
             }
         }
         return recovered
@@ -481,13 +485,15 @@ class SermonRepository(private val sermonDao: SermonDao) {
         }
 
     /**
-     * Update only a job's audio path + duration (used after the live recorder transcodes
-     * the temporary WAV to the final .m4a on stop).
+     * Point a job at the finished form of its recording. The original goes only after the
+     * row is written, so whenever the app dies the row names a file that exists.
      */
-    suspend fun updateJobAudio(jobId: String, audioPath: String, durationSec: Double) {
+    suspend fun updateJobAudio(jobId: String, made: RecordingFinisher.Finished) {
         withContext(NonCancellable) {
-            val job = sermonDao.getJobById(jobId) ?: return@withContext
-            sermonDao.updateJob(job.copy(audioPath = audioPath, durationSec = durationSec))
+            val job = sermonDao.getJobById(jobId)
+            if (job == null) { made.file.delete(); made.dropSource(); return@withContext }
+            sermonDao.updateJob(job.copy(audioPath = made.file.absolutePath, durationSec = made.seconds))
+            made.dropSource()
         }
     }
 

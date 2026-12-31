@@ -56,6 +56,7 @@
     <string name="recording_saving">Saving the recording</string>
     <string name="recording_ended">Recording ended</string>
     <string name="note_storage_full">Storage ran low, so the recording was saved and ended here.</string>
+    <string name="note_broken">The recorder stopped working, so the recording was saved and ended here.</string>
     <string name="note_cut_off">The recording was cut off. Everything up to that moment was saved.</string>
     <!-- 글로 옮기기 -->
     <string name="writing_queued">Waiting for its turn</string>

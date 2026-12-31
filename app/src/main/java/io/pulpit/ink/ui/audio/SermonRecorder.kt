@@ -17,13 +17,14 @@ import java.io.IOException
  *
  * ADTS는 조각마다 머리말이 붙어 있어, 앱이 갑자기 꺼져도 그때까지 쓴 만큼은 그대로 들을 수 있다.
  * (MediaRecorder의 m4a는 마지막에 목차를 써야 해서, 도중에 꺼지면 파일 전체를 잃는다.)
- * 마이크가 끊기면 파일을 연 채로 다시 잡고, 글로 옮기는 쪽의 잘못은 녹음에 닿지 않게 막는다.
+ * 마이크나 인코더가 끊기면 파일을 연 채로 다시 잡고, 글로 옮기는 쪽의 잘못은 녹음에 닿지 않게 막는다.
  */
 class SermonRecorder(
     private val onPcm: (samples: ShortArray, count: Int) -> Unit,
     private val onTrouble: (Trouble) -> Unit,
 ) {
-    enum class Trouble { MIC_LOST, MIC_BACK, STORAGE_FULL }
+    /** BROKEN은 되살리지 못해 더는 소리를 저장하지 않는다는 뜻이다. 받은 쪽이 [stop]으로 마무리한다. */
+    enum class Trouble { MIC_LOST, MIC_BACK, STORAGE_FULL, BROKEN }
 
     @Volatile private var recording = false
     @Volatile private var record: AudioRecord? = null
@@ -77,10 +78,11 @@ class SermonRecorder(
         return codec
     }
 
-    private fun loop(codec: MediaCodec, file: FileOutputStream, path: File) {
+    private fun loop(first: MediaCodec, file: FileOutputStream, path: File) {
         val chunk = ShortArray(CHUNK)
         val info = MediaCodec.BufferInfo()
-        var lost = false; var full = false; var checked = 0L
+        var codec = first
+        var lost = false; var full = false; var checked = 0L; var failures = 0
         try {
             while (recording) {
                 val mic = record
@@ -96,28 +98,35 @@ class SermonRecorder(
                     if (record != null) { lost = false; onTrouble(Trouble.MIC_BACK) }
                     continue
                 }
-                synthetic?.invoke(chunk, n)
                 if (!full) try {
+                    synthetic?.invoke(chunk, n)
                     encode(codec, info, file, chunk, n)
                     samples += n
                     if (samples - checked > RATE * 5L) {
-                        checked = samples; file.fd.sync()
+                        checked = samples; failures = 0; file.fd.sync()
                         if (path.usableSpace < LEAST_FREE) throw IOException("storage almost full")
                     }
                 } catch (e: IOException) {
                     full = true; Log.e(TAG, "Cannot keep writing", e); onTrouble(Trouble.STORAGE_FULL)
+                } catch (e: IllegalStateException) {
+                    // 인코더가 고장 나면(CodecException) 새로 열어 같은 파일에 이어 쓴다. 조각마다 머리말이 있어 이어 붙여도 된다.
+                    if (++failures > MOST_FAILURES) throw e
+                    Log.e(TAG, "Encoder failed; opening another", e)
+                    try { codec.release() } catch (_: Exception) {}
+                    codec = openCodec()
                 }
                 try { onPcm(chunk, n) } catch (t: Throwable) { Log.e(TAG, "Listener failed; recording goes on", t) }
             }
             try { finish(codec, info, file) } catch (e: Exception) { Log.e(TAG, "Could not flush the last frames", e) }
         } catch (t: Throwable) {
             Log.e(TAG, "Recording loop failed", t)
+            onTrouble(Trouble.BROKEN)
         } finally {
             try { record?.stop() } catch (_: Exception) {}
             try { record?.release() } catch (_: Exception) {}
             record = null
             try { codec.stop() } catch (_: Exception) {}
-            codec.release()
+            try { codec.release() } catch (_: Exception) {}
             try { file.fd.sync() } catch (_: IOException) {}
             try { file.close() } catch (_: IOException) {}
         }
@@ -167,6 +176,7 @@ class SermonRecorder(
         private const val TAG = "SermonRecorder"
         const val RATE = 44_100
         private const val CHUNK = 2048
+        private const val MOST_FAILURES = 5
         /** 이만큼 남으면 멈추고 저장한다. 마무리에 쓸 자리를 남겨 둔다. */
         const val LEAST_FREE = 80L * 1024 * 1024
 

@@ -17,11 +17,15 @@ import kotlin.math.abs
 object RecordingFinisher {
     private const val TAG = "RecordingFinisher"
 
-    class Finished(val file: File, val seconds: Double)
+    /** [replaced]는 [file]로 바뀐 원본. 새 자리를 목록에 적은 뒤에 [dropSource]로 지운다. */
+    class Finished(val file: File, val seconds: Double, private val replaced: File? = null) {
+        fun dropSource() { if (replaced?.delete() == false) Log.w(TAG, "Could not remove ${replaced.name}") }
+    }
 
     /**
      * 이어 쓴 `.aac`를 다시 누르지 않고 `.m4a`에 옮겨 담아 앞뒤로 빨리 넘길 수 있게 한다.
-     * 옮긴 것이 원본과 길이가 다르거나 옮기지 못하면 원본을 그대로 쓴다. 원본은 확인이 끝난 뒤에만 지운다.
+     * 옮긴 것이 원본과 길이가 다르거나 옮기지 못하면 원본을 그대로 쓴다. 원본은 지우지 않는다.
+     * 새 자리를 목록에 적기 전에 지우면, 그 사이 앱이 꺼졌을 때 목록이 없는 파일을 가리키게 된다.
      */
     fun finish(source: File, expectedSec: Double): Finished? {
         if (!source.isFile || source.length() < 64) return null
@@ -31,8 +35,7 @@ object RecordingFinisher {
         val moved = try { remux(source, target) } catch (e: Exception) { Log.w(TAG, "Keeping ${source.name} as it is", e); null }
         val made = if (moved != null) length(target) else null
         if (moved != null && made != null && abs(made - moved) <= 1.0 + moved * 0.01) {
-            if (!source.delete()) Log.w(TAG, "Could not remove ${source.name}")
-            return Finished(target, made)
+            return Finished(target, made, source)
         }
         Log.w(TAG, "Keeping ${source.name}: wrote ${moved}s, read back ${made}s")
         target.delete()
