@@ -16,7 +16,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,6 +39,7 @@ import io.pulpit.ink.data.repository.SermonRepository
 import io.pulpit.ink.ink.InkScene
 import io.pulpit.ink.ink.InkWater
 import io.pulpit.ink.ink.LocalInk
+import io.pulpit.ink.ui.look.Depths
 import io.pulpit.ink.ui.screens.RecordingScreen
 import io.pulpit.ink.ui.screens.RecordingState
 import io.pulpit.ink.ui.screens.SermonDeeds
@@ -94,7 +94,7 @@ private fun PulpitInk(vm: SermonViewModel, asked: String?, onTaken: () -> Unit) 
     }
 
     CompositionLocalProvider(LocalInk provides scene) {
-        Box(Modifier.fillMaxSize()) {
+        Depths {
             InkWater(scene, scene.veil)
             NavHost(
                 nav, if (vm.welcomed.value) "shelf" else "welcome", Modifier.fillMaxSize(),
@@ -128,6 +128,7 @@ private fun Shelf(vm: SermonViewModel, nav: NavHostController) {
     val writing by vm.writing.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val recording by vm.recording.collectAsStateWithLifecycle()
+    val session by vm.session.collectAsStateWithLifecycle()
     val seconds by vm.seconds.collectAsStateWithLifecycle()
     val importing by vm.importing.collectAsStateWithLifecycle()
     val denied = context.getString(R.string.said_mic_permission)
@@ -138,9 +139,9 @@ private fun Shelf(vm: SermonViewModel, nav: NavHostController) {
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> if (uri != null) vm.import(uri) }
     ShelfScreen(
-        ShelfState(items, query, writing, pending, if (recording) seconds else null, importing), vm::strokeOf,
+        ShelfState(items, query, writing, pending, if (recording) seconds else null, importing, session?.jobId), vm::strokeOf,
         onQuery = { vm.query.value = it },
-        onOpen = { nav.navigate("sermon/$it") { launchSingleTop = true } },
+        onOpen = { nav.navigate(if (it == vm.session.value?.jobId) "record" else "sermon/$it") { launchSingleTop = true } },
         onRecord = {
             val wanted = buildList { add(Manifest.permission.RECORD_AUDIO); if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS) }
                 .filter { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED }
@@ -163,7 +164,7 @@ private fun Record(vm: SermonViewModel, nav: NavHostController) {
     val haptics by vm.haptics.collectAsStateWithLifecycle()
     RecordingScreen(
         RecordingState(on, seconds, voice, trouble, session?.title.orEmpty(), heard), haptics,
-        onStart = vm::startRecording, onFinish = vm::finishRecording, onDiscard = { vm.discardRecording(); nav.back() }, onBack = { nav.back() },
+        onStart = vm::startRecording, onTitle = vm::nameRecording, onFinish = vm::finishRecording, onDiscard = { vm.discardRecording(); nav.back() }, onBack = { nav.back() },
     )
 }
 

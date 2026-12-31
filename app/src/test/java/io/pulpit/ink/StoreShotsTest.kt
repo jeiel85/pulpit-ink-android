@@ -2,7 +2,6 @@ package io.pulpit.ink
 
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -20,6 +19,7 @@ import io.pulpit.ink.ink.InkScene
 import io.pulpit.ink.ink.LocalInk
 import io.pulpit.ink.ink.LocalStillWater
 import io.pulpit.ink.ui.audio.SermonPlayer
+import io.pulpit.ink.ui.look.Depths
 import io.pulpit.ink.ui.screens.RecordingScreen
 import io.pulpit.ink.ui.screens.RecordingState
 import io.pulpit.ink.ui.screens.SermonDeeds
@@ -28,13 +28,13 @@ import io.pulpit.ink.ui.screens.SermonState
 import io.pulpit.ink.ui.screens.ShelfScreen
 import io.pulpit.ink.ui.screens.ShelfState
 import io.pulpit.ink.ui.viewmodel.SermonViewModel.Entry
+import java.io.File
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.io.File
 
 /** 스토어 그림: `tools/store/shots.py`가 앱의 셰이더로 그린 물 위에 진짜 화면을 얹는다. 물 그림이 없으면 건너뛴다. */
 @RunWith(RobolectricTestRunner::class)
@@ -47,7 +47,7 @@ class StoreShotsTest {
         val image = BitmapFactory.decodeFile(water.path).asImageBitmap()
         rule.setContent {
             CompositionLocalProvider(LocalInk provides InkScene(), LocalStillWater provides true) {
-                Box(Modifier.fillMaxSize()) { Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds); content() }
+                Depths { Image(image, null, Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds); content() }
             }
         }
         rule.waitForIdle(); rule.mainClock.advanceTimeBy(1500); rule.waitForIdle()

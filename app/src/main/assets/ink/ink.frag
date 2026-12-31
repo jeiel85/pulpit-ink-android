@@ -26,7 +26,7 @@ void main(){
   vec4 a1=texture(uInk,back+uCell*vec2(1,0)),a2=texture(uInk,back-uCell*vec2(1,0)),a3=texture(uInk,back+uCell*vec2(0,1)),a4=texture(uInk,back-uCell*vec2(0,1));
   c=clamp(c,min(near,min(min(a1,a2),min(a3,a4))),max(near,max(max(a1,a2),max(a3,a4))));
   float low=1.0-smoothstep(uFloor-0.02,uFloor+0.16,vAt.y);
-  c.rgb*=exp(-uDt*(uFade+low*1.5));
+  c.rgb*=exp(-uDt*(uFade+low*2.4));
   for(int i=0;i<3;i++){ vec4 d=uDrop[i]; vec2 p=vec2((vAt.x-d.x)*uAspect,vAt.y-d.y); float r=d.z*0.62; c.rgb+=uTint[i]*exp(-dot(p,p)/(r*r))*uDt; }
   vec2 p=vec2((uPen.x-vAt.x)*uAspect,uPen.y-vAt.y); c.rgb*=1.0-0.9*step(0.001,uPen.w)*exp(-dot(p,p)/0.00012);
   if(back.y>1.0||back.y<0.0||back.x<0.0||back.x>1.0) c*=0.0;

@@ -1,12 +1,14 @@
 package io.pulpit.ink.data.storage
 
 import android.media.MediaCodec
-import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMetadataRetriever
 import android.media.MediaMuxer
 import android.util.Log
+import java.io.BufferedInputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.InputStream
 import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import kotlin.math.abs
@@ -32,39 +34,57 @@ object RecordingFinisher {
             if (!source.delete()) Log.w(TAG, "Could not remove ${source.name}")
             return Finished(target, made)
         }
+        Log.w(TAG, "Keeping ${source.name}: wrote ${moved}s, read back ${made}s")
         target.delete()
         return Finished(source, moved ?: length(source) ?: expectedSec)
     }
 
-    /** 옮겨 담은 길이(초). 소리가 한 조각도 없으면 null. */
-    private fun remux(source: File, target: File): Double? {
-        val from = MediaExtractor()
+    /**
+     * 옮겨 담은 길이(초). 소리가 한 조각도 없으면 null.
+     * ADTS 머리말은 우리가 쓴 것이라 직접 읽는다. 기기의 추출기에 맡기면 조각의 설정 값(csd-0)을 빼먹는 기기가 있어
+     * 묶은 파일이 열리지 않는다(레노버 TB320FC에서 확인).
+     */
+    internal fun remux(source: File, target: File): Double? {
         var to: MediaMuxer? = null
         try {
-            from.setDataSource(source.absolutePath)
-            val track = (0 until from.trackCount).firstOrNull { from.getTrackFormat(it).getString(MediaFormat.KEY_MIME)?.startsWith("audio/") == true } ?: return null
-            from.selectTrack(track)
-            val format = from.getTrackFormat(track)
-            val rate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
-            to = MediaMuxer(target.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            val out = to.addTrack(format)
-            to.start()
-            val buffer = ByteBuffer.allocate(64 * 1024); val info = MediaCodec.BufferInfo(); var frames = 0L
-            while (true) {
-                val n = from.readSampleData(buffer, 0)
-                if (n < 0) break
-                // 끊긴 자리의 깨진 조각이 섞여도 시각이 거꾸로 가지 않게 조각 수로 센다.
-                info.set(0, n, frames * 1024 * 1_000_000L / rate, MediaCodec.BUFFER_FLAG_KEY_FRAME)
-                to.writeSampleData(out, buffer, info); frames++
-                from.advance()
+            BufferedInputStream(FileInputStream(source), 256 * 1024).use { from ->
+                val head = ByteArray(7); var body = ByteArray(2048); val info = MediaCodec.BufferInfo(); var frames = 0L; var rate = 0; var out = 0
+                while (readFully(from, head, 7)) {
+                    if (head[0] != 0xFF.toByte() || head[1].toInt() and 0xF6 != 0xF0) break
+                    val more = if (head[1].toInt() and 1 == 0) 2 else 0
+                    val size = ((head[3].toInt() and 3 shl 11) or (head[4].toInt() and 255 shl 3) or (head[5].toInt() and 255 shr 5)) - 7
+                    if (size <= more) break
+                    if (body.size < size) body = ByteArray(size)
+                    // 앱이 꺼지면서 반만 적힌 마지막 조각은 버린다.
+                    if (!readFully(from, body, size)) break
+                    if (to == null) {
+                        val kind = (head[2].toInt() and 255 shr 6) + 1; val index = head[2].toInt() and 0x3C shr 2; val channels = (head[2].toInt() and 1 shl 2) or (head[3].toInt() and 255 shr 6)
+                        rate = RATES.getOrNull(index) ?: return null
+                        val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, rate, channels)
+                        format.setInteger(MediaFormat.KEY_AAC_PROFILE, kind)
+                        format.setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 8192)
+                        format.setByteBuffer("csd-0", ByteBuffer.wrap(byteArrayOf((kind shl 3 or (index shr 1)).toByte(), (index and 1 shl 7 or (channels shl 3)).toByte())))
+                        to = MediaMuxer(target.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+                        out = to!!.addTrack(format); to!!.start()
+                    }
+                    info.set(more, size - more, frames * 1024 * 1_000_000L / rate, MediaCodec.BUFFER_FLAG_KEY_FRAME)
+                    to!!.writeSampleData(out, ByteBuffer.wrap(body), info); frames++
+                }
+                val made = to ?: return null
+                made.stop()
+                return frames * 1024.0 / rate
             }
-            if (frames == 0L) return null
-            to.stop()
-            return frames * 1024.0 / rate
         } finally {
-            from.release()
             try { to?.release() } catch (e: Exception) { Log.w(TAG, "Muxer release failed", e) }
         }
+    }
+
+    private val RATES = listOf(96000, 88200, 64000, 48000, 44100, 32000, 24000, 22050, 16000, 12000, 11025, 8000)
+
+    private fun readFully(from: InputStream, into: ByteArray, count: Int): Boolean {
+        var done = 0
+        while (done < count) { val n = from.read(into, done, count - done); if (n < 0) return false; done += n }
+        return true
     }
 
     fun length(file: File): Double? {

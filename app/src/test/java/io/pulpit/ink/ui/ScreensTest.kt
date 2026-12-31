@@ -1,12 +1,12 @@
 package io.pulpit.ink.ui
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -28,8 +28,10 @@ import io.pulpit.ink.ink.LocalInk
 import io.pulpit.ink.ink.LocalStillWater
 import io.pulpit.ink.ui.audio.AudioRecordingService.Trouble
 import io.pulpit.ink.ui.audio.SermonPlayer
+import io.pulpit.ink.ui.look.Depths
 import io.pulpit.ink.ui.screens.RecordingScreen
 import io.pulpit.ink.ui.screens.RecordingState
+import io.pulpit.ink.ui.screens.RenameSheet
 import io.pulpit.ink.ui.screens.SermonDeeds
 import io.pulpit.ink.ui.screens.SermonScreen
 import io.pulpit.ink.ui.screens.SermonState
@@ -58,7 +60,7 @@ class ScreensTest {
     private fun show(name: String?, veil: Float = 0f, content: @Composable () -> Unit) {
         val scene = InkScene()
         rule.setContent {
-            CompositionLocalProvider(LocalInk provides scene, LocalStillWater provides true) { Box(Modifier.fillMaxSize()) { InkWater(scene, veil); content() } }
+            CompositionLocalProvider(LocalInk provides scene, LocalStillWater provides true) { Depths { InkWater(scene, veil); content() } }
         }
         rule.waitForIdle(); rule.mainClock.advanceTimeBy(1500); rule.waitForIdle()
         if (name != null) rule.onRoot().captureRoboImage("build/shots/$name.png")
@@ -115,6 +117,38 @@ class ScreensTest {
         rule.onNodeWithText("글로 옮기는 중 43%").assertIsDisplayed()
         rule.onNodeWithText("먼저 달려온 아버지").performClick()
         assertEquals("a", opened)
+    }
+
+    @Test
+    fun runningRecordingCannotBeDeletedFromTheShelf() {
+        val now = Samples.job.copy(id = "now", title = "지금 하는 설교", status = "Recording")
+        var opened = ""
+        show(null) { ShelfScreen(ShelfState(listOf(Entry(now)), "", emptyMap(), emptySet(), 12.0, false, "now"), { null }, {}, { opened = it }, {}, {}, {}, { _, _ -> }, { throw AssertionError("deleted") }) }
+        rule.onNodeWithText("0:12", substring = true, useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("지금 하는 설교").performSemanticsAction(SemanticsActions.OnLongClick)
+        rule.waitForIdle()
+        assertEquals("길게 눌러도 지우는 판 대신 녹음 화면으로 간다", "now", opened)
+        rule.onNodeWithText("지우기").assertDoesNotExist()
+    }
+
+    @Test
+    fun sheetTakesFocusAndKeepsItsButtonsOnScreen() {
+        var saved = ""; var closed = false
+        show("rename") { ShelfScreen(ShelfState(listOf(Entry(Samples.job)), "", emptyMap(), emptySet(), null, false), { null }, {}, {}, {}, {}, {}, { _, _ -> }, {}); RenameSheet(Samples.job.title, { closed = true }) { saved = it } }
+        rule.onNode(hasSetTextAction()).assertIsFocused()
+        rule.onNodeWithText("저장").assertIsDisplayed()
+        rule.onNode(hasSetTextAction()).performTextInput("2부")
+        rule.onNodeWithText("저장").performClick()
+        assertEquals("커서는 글 끝에서 시작한다", Samples.job.title + "2부", saved)
+        assertTrue(closed)
+    }
+
+    @Test
+    fun titleTypedWhileRecordingIsKeptAtOnce() {
+        var kept = ""
+        show(null) { RecordingScreen(RecordingState(true, 5.0, voice, null, "", null), true, { _, _ -> }, {}, {}, {}, { kept = it }) }
+        rule.onNode(hasSetTextAction() and hasContentDescription("설교 제목")).performTextInput("광야에 난 길")
+        assertEquals("광야에 난 길", kept)
     }
 
     @Test

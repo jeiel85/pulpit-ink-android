@@ -54,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -63,6 +64,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.BlurEffect
@@ -160,9 +163,14 @@ fun SermonScreen(state: SermonState, deeds: SermonDeeds) {
 private fun WritingPage(state: SermonState, job: SermonJob, deeds: SermonDeeds) {
     val scene = LocalInk.current
     val writing = state.writing
-    val lines = writing?.lines.orEmpty()
+    val all = writing?.lines.orEmpty()
+    // 엔진은 30초치를 한꺼번에 넘긴다. 화면에서는 한 문장씩 차례로 떠오르게 한다.
+    var seen by remember { mutableDoubleStateOf(all.lastOrNull()?.startSec ?: -1.0) }
+    val lines = all.filter { it.startSec <= seen }
     LaunchedEffect(Unit) { scene.mode = InkMode.WRITE; scene.veil = 0.12f; scene.dim = 1f; scene.fps = 24 }
-    LaunchedEffect(lines.lastOrNull()?.startSec) { if (lines.isNotEmpty()) scene.drop() }
+    LaunchedEffect(all.lastOrNull()?.startSec) {
+        while (true) { val next = all.firstOrNull { it.startSec > seen } ?: break; seen = next.startSec; scene.drop(); delay(750) }
+    }
     DisposableEffect(Unit) { onDispose { scene.penX = -1f } }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -209,7 +217,7 @@ private fun WritingPage(state: SermonState, job: SermonJob, deeds: SermonDeeds) 
                             else -> R.string.writing_writing
                         }), style = Type.text
                     )
-                    Say(if (writing?.stage == Writing.Stage.WRITING) "${clock(writing.second)} / ${clock(job.durationSec)}" else stringResource(R.string.writing_leave), style = Type.small)
+                    Say(if (writing?.stage == Writing.Stage.WRITING && writing.percent > 0) "${clock(writing.second)} / ${clock(job.durationSec)}" else stringResource(R.string.writing_leave), style = Type.small)
                 }
                 Say(stringResource(R.string.percent, writing?.percent ?: 0), Modifier.padding(start = 12.dp), Type.clock.copy(fontSize = Type.title.fontSize * 1.5f))
             }
@@ -275,9 +283,11 @@ private fun ReadingPage(state: SermonState, job: SermonJob, deeds: SermonDeeds) 
     LaunchedEffect(player.playing, state.ink) {
         scene.track = state.ink; scene.trackSec = { position }
         scene.mode = if (player.playing) InkMode.TRACK else InkMode.DRIP
-        scene.veil = if (player.playing) 0.62f else 0.80f; scene.dim = 1f; scene.fps = if (player.playing) 24 else 15; scene.penX = -1f
+        scene.dim = 1f; scene.fps = if (player.playing) 24 else 15; scene.penX = -1f
     }
     var tab by rememberSaveable(job.id) { mutableStateOf(BODY) }
+    // 개요에는 잔글씨가 많아 들을 때도 물을 깊이 가라앉힌다.
+    LaunchedEffect(player.playing, tab) { scene.veil = if (player.playing && tab == BODY) 0.80f else 0.90f }
     var chosen by remember { mutableStateOf<SermonSegment?>(null) }
     var editing by remember { mutableStateOf<SermonSegment?>(null) }
     var menu by remember { mutableStateOf(false) }
@@ -469,9 +479,11 @@ private fun Outline(markdown: String?, title: String, refs: List<String>) {
 @Composable
 private fun EditSheet(segment: SermonSegment, onClose: () -> Unit, onSave: (String) -> Unit) = Sheet(onClose) {
     var text by remember { mutableStateOf(segment.text) }
+    val asked = remember { FocusRequester() }
+    LaunchedEffect(Unit) { asked.requestFocus() }
     Say(clock(segment.startSec), style = Type.tiny)
     Spacer(Modifier.height(6.dp))
-    Write(text, stringResource(R.string.fix), Modifier.fillMaxWidth(), Type.body, single = false) { text = it }
+    Write(text, stringResource(R.string.fix), Modifier.fillMaxWidth().focusRequester(asked), Type.body, single = false) { text = it }
     Spacer(Modifier.height(16.dp))
     Row(Modifier.fillMaxWidth(), Arrangement.End) {
         Word(stringResource(R.string.cancel), color = Paint.soft, onClick = onClose)

@@ -90,6 +90,8 @@ android {
     debug {
       applicationIdSuffix = ".debug"
       signingConfig = signingConfigs.getByName("debugConfig")
+      // An unoptimised whisper.cpp is more than ten times slower, too slow to try the app with.
+      externalNativeBuild { cmake { arguments += "-DCMAKE_BUILD_TYPE=Release" } }
     }
   }
   compileOptions {

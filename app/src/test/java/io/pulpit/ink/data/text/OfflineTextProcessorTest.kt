@@ -196,6 +196,13 @@ class OfflineTextProcessorTest {
     }
 
     @Test
+    fun misheardGospelNamesBecomeReferences() {
+        val fixed = OfflineTextProcessor.correctTranscript("오늘 말씀은 누가 보금 15장 11절로 시작합니다. 요한 복음 3장 16절도 봅니다.")
+        assertEquals("누가복음 15:11, 요한복음 3:16", OfflineTextProcessor.extractBibleReferences(fixed))
+        assertUntouched("누가 복음을 전하겠습니까.")
+    }
+
+    @Test
     fun clockTimesAndOrdinaryWordsAreNotBibleReferences() {
         assertUntouched("주일 오전 10:30에 모입니다.")
         assertEquals("", OfflineTextProcessor.extractBibleReferences("주일 오전 10:30에 모입니다."))

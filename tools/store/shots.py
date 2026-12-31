@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 B = ROOT / 'app/build/store'; S = ROOT / 'play-console/assets'; W = ROOT / 'docs/assets'
 VOICE = 'at:31.1,pen:1.5,floor:0.354'
-PHONE = {'1-recording': VOICE, '2-writing': 'at:15.4,floor:0.16', '3-listening': 'at:23,floor:0.16,veil:0.62', '4-shelf': 'at:27.5,floor:0.16,veil:0.6', '5-outline': 'at:19,floor:0.16,veil:0.8', '6-ready': 'at:9.3,floor:0.16,gap:0.09,force:0.42'}
+PHONE = {'1-recording': VOICE, '2-writing': 'at:15.4,floor:0.16', '3-listening': 'at:23,floor:0.16,veil:0.8', '4-shelf': 'at:27.5,floor:0.16,veil:0.6', '5-outline': 'at:19,floor:0.16,veil:0.9', '6-ready': 'at:9.3,floor:0.16,gap:0.09,force:0.42'}
 TABLET = {'tablet-1-recording': VOICE, 'tablet-2-listening': PHONE['3-listening'], 'tablet-3-shelf': PHONE['4-shelf'], 'tablet-4-writing': PHONE['2-writing']}
 WIDE = 'at:28,floor:0.02,gap:0.3,size:0.075,force:0.8,tint:12,fade:0.015'
 def draw(name, size, spec):

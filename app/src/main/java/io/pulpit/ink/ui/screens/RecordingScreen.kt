@@ -90,7 +90,7 @@ class RecordingState(val on: Boolean, val seconds: Double, val voice: VoiceInkMa
  * 한 시간 넘게 켜 두므로 20초쯤 만지지 않으면 글자와 화면이 함께 어두워지고, 건드리면 돌아온다.
  */
 @Composable
-fun RecordingScreen(state: RecordingState, haptics: Boolean, onStart: (title: String, topic: String) -> Unit, onFinish: (title: String) -> Unit, onDiscard: () -> Unit, onBack: () -> Unit) {
+fun RecordingScreen(state: RecordingState, haptics: Boolean, onStart: (title: String, topic: String) -> Unit, onFinish: (title: String) -> Unit, onDiscard: () -> Unit, onBack: () -> Unit, onTitle: (String) -> Unit = {}) {
     var title by rememberSaveable(state.on) { mutableStateOf(state.title) }
     var topic by rememberSaveable { mutableStateOf("") }
     var asking by remember { mutableStateOf(false) }
@@ -126,7 +126,7 @@ fun RecordingScreen(state: RecordingState, haptics: Boolean, onStart: (title: St
                 if (state.on) Word(stringResource(R.string.recording_discard), color = Paint.soft) { asking = true }
             }
             if (state.on) {
-                Write(title, stringResource(R.string.recording_title_hint), Modifier.padding(horizontal = 40.dp).widthIn(max = 520.dp).fillMaxWidth(), Type.row, TextAlign.Center, onAction = { focus.clearFocus() }) { title = it }
+                Write(title, stringResource(R.string.recording_title_hint), Modifier.padding(horizontal = 40.dp).widthIn(max = 520.dp).fillMaxWidth(), Type.row, TextAlign.Center, onAction = { focus.clearFocus() }) { title = it; onTitle(it) }
                 AnimatedVisibility(state.trouble != null, enter = fadeIn(), exit = fadeOut()) {
                     Say(stringResource(if (state.trouble == Trouble.MIC_LOST) R.string.recording_mic_lost else R.string.recording_mic_taken), Modifier.padding(horizontal = 34.dp, vertical = 12.dp).widthIn(max = 420.dp), Type.text, Paint.ivory, TextAlign.Center)
                 }

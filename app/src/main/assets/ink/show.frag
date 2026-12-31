@@ -35,10 +35,11 @@ void main(){
   vec3 far=textureLod(uInk,at,4.0).rgb*0.6+textureLod(uInk,at,5.5).rgb*0.4; col+=(LAPIS*far.r+RED*far.g+GOLD*far.b)*0.050*(1.0-body*0.6);
   // 붓끝에 맺힌 빛.
   if(uPen.w>0.001){ float d=length(vec2((uPen.x-at.x)*uAspect,uPen.y-at.y)); col+=GOLD*(exp(-d*d/0.00006)*0.55+exp(-d*24.0)*0.055)*(0.35+uVoice); }
-  col*=mix(1.0,0.30,uVeil);
+  // 글이 얹히는 화면에서는 물을 가라앉힌다. 잉크가 오래 쌓여도 글보다 밝아지지 않게 밝은 쪽을 더 누른다.
+  col*=mix(1.0,0.22,uVeil);
   col=mix(col,vec3(dot(col,vec3(0.3,0.5,0.2)))*vec3(0.55,0.75,1.15),uVeil*0.25);
   // 눈부시지 않게 밝은 쪽을 누른다.
-  col=col/(1.0+0.55*max(col.r,max(col.g,col.b)));
+  col=col/(1.0+(0.55+2.6*uVeil)*max(col.r,max(col.g,col.b)));
   col*=uDim*uShow;
   col=pow(max(col,0.0),vec3(1.0/2.2));
   col+=(texture(uNoise,gl_FragCoord.xy/256.0+fract(uTime*vec2(7.13,3.71))).g-0.5)*0.014;

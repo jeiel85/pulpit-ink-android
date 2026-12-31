@@ -140,6 +140,8 @@ class SermonViewModel(private val context: Context, private val repository: Serm
     fun rename(jobId: String, title: String) { viewModelScope.launch { repository.renameJob(jobId, title) } }
 
     fun delete(jobId: String) {
+        // 지금 하는 녹음은 녹음 화면에서 버린다. 여기서 지우면 소리가 갈 곳 없이 흘러간다.
+        if (session.value?.jobId == jobId) return
         if (opened.value == jobId) { player.close(); inking?.cancel(); opened.value = null; _ink.value = null }
         strokes.remove(jobId)
         viewModelScope.launch { repository.deleteJob(jobId, ownedAudioRoots = listOf(context.filesDir, context.cacheDir)); say(R.string.said_deleted) }
@@ -171,6 +173,8 @@ class SermonViewModel(private val context: Context, private val repository: Serm
         ContextCompat.startForegroundService(context, service(AudioRecordingService.ACTION_START).putExtra(AudioRecordingService.EXTRA_TITLE, title).putExtra(AudioRecordingService.EXTRA_TOPIC, topic))
     }
 
+    /** 녹음하면서 적은 제목을 바로 저장한다. 서재에 다녀오거나 알림에서 마치거나 앱이 꺼져도 남는다. */
+    fun nameRecording(title: String) { session.value?.let { it.title = title; if (title.isNotBlank()) rename(it.jobId, title) } }
     fun finishRecording(title: String?) { if (recording.value) context.startService(service(AudioRecordingService.ACTION_STOP).putExtra(AudioRecordingService.EXTRA_TITLE, title)) }
     fun discardRecording() { if (recording.value) context.startService(service(AudioRecordingService.ACTION_CANCEL)) }
     private fun service(action: String) = Intent(context, AudioRecordingService::class.java).setAction(action)

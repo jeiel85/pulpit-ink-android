@@ -71,7 +71,12 @@ internal class InkFeed(private val scene: InkScene) {
             InkMode.VOICE -> scene.maker?.let { listen(it.loudNow, it.pitchNow, it.toneNow) } ?: 0f
             InkMode.TRACK -> scene.track?.let { ink -> val i = ink.indexAt(scene.trackSec()); listen(ink.loud(i), ink.pitch(i), ink.tone(i)) } ?: 0f
             InkMode.DRIP -> { wait -= dt; if (wait <= 0) { splash(0.62f + random.nextFloat() * 0.2f); wait = 2.6f + random.nextFloat() * 2.2f }; beat(dt) }
-            InkMode.WRITE -> { if (pulse > 0.25f && scene.takeDrop()) splash(0.9f); beat(dt) }
+            InkMode.WRITE -> {
+                // 첫 문장이 나오기까지 한참 걸리는 동안에도 물이 멎지 않게 이따금 여린 방울을 떨어뜨린다.
+                wait -= dt
+                if (pulse > 0.25f && scene.takeDrop()) { splash(0.9f); wait = 5f } else if (wait <= 0) { splash(0.5f); wait = 3.4f + random.nextFloat() * 2f }
+                beat(dt)
+            }
         }
         voice += (goal - voice) * (1 - exp(-dt * if (goal > voice) 24f else 7.5f))
 

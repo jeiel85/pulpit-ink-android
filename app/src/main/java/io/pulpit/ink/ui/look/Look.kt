@@ -1,5 +1,6 @@
 package io.pulpit.ink.ui.look
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -22,10 +23,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicText
@@ -34,17 +36,29 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
@@ -53,30 +67,28 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke as Line
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import io.pulpit.ink.R
 import kotlinx.coroutines.launch
 
@@ -228,17 +240,59 @@ fun HoldSeal(label: String, modifier: Modifier = Modifier, size: Dp = 84.dp, hap
     }
 }
 
+/** 화면 위에 띄운 판들. */
+class Sheets { internal val open = mutableStateListOf<SheetLayer>() }
+internal class SheetLayer(val onClose: State<() -> Unit>, val content: State<@Composable () -> Unit>)
+
+private val LocalSheets = staticCompositionLocalOf<Sheets> { error("Sheet needs Depths around the screens") }
+
+/**
+ * 판이 뜨는 자리. 화면 전체를 이것으로 감싼다.
+ * 창을 따로 띄우면 기기에 따라 시스템 막대와 키보드 높이를 받지 못해 단추가 화면 밖으로 밀린다. 그래서 같은 창 위에 그린다.
+ */
+@Composable
+fun Depths(content: @Composable () -> Unit) {
+    val sheets = remember { Sheets() }
+    CompositionLocalProvider(LocalSheets provides sheets) {
+        Box(Modifier.fillMaxSize()) {
+            // 판이 떠 있는 동안 화면 읽기 기능이 뒤의 화면으로 넘어가지 않게 한다.
+            Box(if (sheets.open.isEmpty()) Modifier.fillMaxSize() else Modifier.fillMaxSize().clearAndSetSemantics {}) { content() }
+            sheets.open.forEach { key(it) { Layer(it) } }
+        }
+    }
+}
+
 /** 아래에서 올라오는 판. 판이라기보다 물이 한 겹 더 깊어지는 것이다. */
 @Composable
 fun Sheet(onClose: () -> Unit, content: @Composable () -> Unit) {
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        Box(Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null, onClick = onClose), Alignment.BottomCenter) {
-            Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(0f to Color.Transparent, 0.16f to Paint.deep.copy(alpha = 0.94f), 1f to Paint.deep)), Alignment.TopCenter) {
-                Column(
-                    Modifier.widthIn(max = 560.dp).fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) {}
-                        .verticalScroll(rememberScrollState()).padding(start = 26.dp, end = 26.dp, top = 84.dp, bottom = 18.dp).navigationBarsPadding().imePadding()
-                ) { content() }
-            }
+    val sheets = LocalSheets.current
+    val close = rememberUpdatedState(onClose)
+    val body = rememberUpdatedState(content)
+    DisposableEffect(sheets) {
+        val layer = SheetLayer(close, body)
+        sheets.open += layer
+        onDispose { sheets.open -= layer }
+    }
+}
+
+@Composable
+private fun Layer(layer: SheetLayer) {
+    val rise = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { rise.animateTo(1f, tween(240)) }
+    BackHandler { layer.onClose.value() }
+    Box(
+        Modifier.fillMaxSize().graphicsLayer { alpha = rise.value }.background(Paint.deep.copy(alpha = 0.62f)).clickable(remember { MutableInteractionSource() }, null) { layer.onClose.value() },
+        Alignment.BottomCenter
+    ) {
+        Box(
+            Modifier.fillMaxWidth().statusBarsPadding().graphicsLayer { translationY = (1 - rise.value) * 28.dp.toPx() }
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.16f to Paint.deep.copy(alpha = 0.94f), 1f to Paint.deep)),
+            Alignment.TopCenter
+        ) {
+            Column(
+                Modifier.widthIn(max = 560.dp).fillMaxWidth().clickable(remember { MutableInteractionSource() }, null) {}
+                    .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState()).padding(start = 26.dp, end = 26.dp, top = 84.dp, bottom = 18.dp)
+            ) { layer.content.value() }
         }
     }
 }
@@ -267,8 +321,11 @@ fun Ask(title: String, body: String?, yes: String, no: String, danger: Boolean =
 /** 물 위에 바로 쓰는 칸. 테두리 대신 빈 글이 자리를 알려 준다. */
 @Composable
 fun Write(value: String, hint: String, modifier: Modifier = Modifier, style: TextStyle = Type.text, align: TextAlign = TextAlign.Start, single: Boolean = true, action: ImeAction = ImeAction.Done, onAction: () -> Unit = {}, onChange: (String) -> Unit) {
+    // 이미 있는 글을 고칠 때 커서가 글 끝에서 시작하게 한다.
+    var field by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
+    val shown = if (field.text == value) field else TextFieldValue(value, TextRange(value.length))
     BasicTextField(
-        value, onChange, modifier.semantics { contentDescription = hint }, textStyle = style.copy(textAlign = align), singleLine = single, cursorBrush = SolidColor(Paint.gold),
+        shown, { field = it; if (it.text != value) onChange(it.text) }, modifier.semantics { contentDescription = hint }, textStyle = style.copy(textAlign = align), singleLine = single, cursorBrush = SolidColor(Paint.gold),
         keyboardOptions = KeyboardOptions(imeAction = if (single) action else ImeAction.Default),
         keyboardActions = KeyboardActions(onAny = { onAction() }),
         decorationBox = { field ->

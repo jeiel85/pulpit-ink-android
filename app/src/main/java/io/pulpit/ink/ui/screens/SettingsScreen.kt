@@ -83,7 +83,7 @@ interface SettingsDeeds {
 @Composable
 fun SettingsScreen(state: SettingsState, deeds: SettingsDeeds) {
     val scene = LocalInk.current
-    LaunchedEffect(Unit) { scene.mode = InkMode.DRIP; scene.veil = 0.7f; scene.dim = 1f; scene.fps = 20; scene.penX = -1f }
+    LaunchedEffect(Unit) { scene.mode = InkMode.DRIP; scene.veil = 0.82f; scene.dim = 1f; scene.fps = 20; scene.penX = -1f }
     var removing by remember { mutableStateOf<String?>(null) }
     var licenses by remember { mutableStateOf(false) }
     BoxWithConstraints(Modifier.fillMaxSize()) {

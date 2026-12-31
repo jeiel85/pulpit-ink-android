@@ -90,6 +90,8 @@ class ShelfState(
     /** 지금 녹음 중이면 그 길이. */
     val recordingSec: Double?,
     val importing: Boolean,
+    /** 지금 녹음하고 있는 설교. 서재에서는 지우거나 이름을 바꿀 수 없고, 누르면 녹음 화면으로 간다. */
+    val recordingId: String? = null,
 )
 
 /** 설교마다 목소리로 그은 한 줄이 꽂혀 있는 서재. */
@@ -142,7 +144,7 @@ fun ShelfScreen(
                 if (at != month) { month = at; item("m$at") { Month(entry.job.createdAt, Modifier.padding(horizontal = side)) } }
                 item(entry.job.id) {
                     Row(Modifier.animateItem()) {
-                        SermonRow(entry, state.query.trim(), state.writing[entry.job.id], entry.job.id in state.pending, strokeOf, Modifier.press(onLong = { held = entry.job }) { focus.clearFocus(); onOpen(entry.job.id) }.padding(horizontal = side))
+                        SermonRow(entry, if (entry.job.id == state.recordingId) state.recordingSec ?: 0.0 else entry.job.durationSec, state.query.trim(), state.writing[entry.job.id], entry.job.id in state.pending, strokeOf, Modifier.press(onLong = { if (entry.job.id == state.recordingId) onOpen(entry.job.id) else held = entry.job }) { focus.clearFocus(); onOpen(entry.job.id) }.padding(horizontal = side))
                     }
                 }
             }
@@ -170,7 +172,7 @@ private fun Month(time: Long, modifier: Modifier) {
 }
 
 @Composable
-private fun SermonRow(entry: Entry, query: String, writing: Writing?, waiting: Boolean, strokeOf: suspend (String) -> VoiceInk?, modifier: Modifier) {
+private fun SermonRow(entry: Entry, seconds: Double, query: String, writing: Writing?, waiting: Boolean, strokeOf: suspend (String) -> VoiceInk?, modifier: Modifier) {
     val job = entry.job
     // 글로 옮기는 동안 붓줄이 새로 생기므로 상태가 바뀌면 다시 읽는다.
     val ink by produceState<VoiceInk?>(null, job.id, job.status) { value = strokeOf(job.id) }
@@ -187,12 +189,12 @@ private fun SermonRow(entry: Entry, query: String, writing: Writing?, waiting: B
             }
         })
         Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), Alignment.CenterVertically) {
-            Say("${day(job.createdAt)} · ${clock(job.durationSec)}", style = Type.small)
+            Say("${day(job.createdAt)} · ${clock(seconds)}", style = Type.small)
             val note = when {
                 writing != null || waiting || job.status == "Transcribing" -> stringResource(R.string.shelf_writing, writing?.percent ?: 0) to Paint.gold
                 job.status == "Recording" -> stringResource(R.string.shelf_recording_now) to Paint.gold
                 job.status == "Failed" -> stringResource(R.string.shelf_failed) to Paint.red
-                job.status == "Pending" -> stringResource(R.string.shelf_waiting) to Paint.red
+                job.status == "Pending" -> stringResource(R.string.shelf_waiting) to Paint.soft
                 else -> job.bibleRefs?.split(",")?.firstOrNull()?.trim().orEmpty() to Paint.red
             }
             if (note.first.isNotEmpty()) Say(note.first, Modifier.weight(1f), Type.small, note.second, TextAlign.End, 1)

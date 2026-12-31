@@ -67,6 +67,9 @@ class AudioRecordingService : Service() {
     private var timer: Job? = null
     private var starting = false
     private var ending = false
+    /** 소리를 옮겨 담거나 글로 옮기느라 아직 끝나지 않은 앞 녹음의 수. 메인 스레드에서만 센다. */
+    private var finishing = 0
+    private var lastStart = 0
     private var mediaSession: MediaSession? = null
     private var wakeLock: PowerManager.WakeLock? = null
     private var micWatch: AudioManager.AudioRecordingCallback? = null
@@ -79,11 +82,12 @@ class AudioRecordingService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
         when (intent?.action) {
             ACTION_START -> begin(intent.getStringExtra(EXTRA_TITLE).orEmpty().trim(), intent.getStringExtra(EXTRA_TOPIC).orEmpty().trim())
             ACTION_STOP -> end(intent.getStringExtra(EXTRA_TITLE), intent.getStringExtra(EXTRA_TOPIC))
             ACTION_CANCEL -> discard()
-            else -> if (_session.value == null) stopSelf()
+            else -> leave()
         }
         return START_NOT_STICKY
     }
@@ -156,8 +160,17 @@ class AudioRecordingService : Service() {
 
     private fun fail(reason: StartFailure) {
         _startFailures.tryEmit(reason)
+        leave()
+    }
+
+    /**
+     * 할 일이 없을 때만 내려온다. 앞 녹음을 마무리하는 사이에 새 녹음을 시작할 수 있으므로,
+     * 먼저 끝난 쪽이 나중 녹음의 서비스를 내리면 안 된다. 아직 받지 못한 시작 요청이 있어도 내려오지 않는다.
+     */
+    private fun leave() {
+        if (starting || _session.value != null || finishing > 0) return
         stopForeground(STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        stopSelf(lastStart)
     }
 
     /* ---------- 도중 ---------- */
@@ -199,8 +212,8 @@ class AudioRecordingService : Service() {
     private fun end(title: String?, topic: String?, note: String? = null) {
         val session = _session.value
         val machine = recorder
-        if (session == null || machine == null || ending) { if (session == null) stopSelf(); return }
-        ending = true
+        if (session == null || machine == null || ending) { leave(); return }
+        ending = true; finishing++
         letGoOfPhone()
         showNotification(ended = true)
         val writer = live; live = null
@@ -220,8 +233,8 @@ class AudioRecordingService : Service() {
                     TranscriptionService.start(applicationContext, session.jobId, (topic ?: session.topic).ifBlank { null }, model)
                 }
                 if (note != null) TranscriptionNotificationHelper.showNote(applicationContext, session.jobId, note)
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                finishing--
+                leave()
             }
         }
     }
@@ -244,8 +257,8 @@ class AudioRecordingService : Service() {
     private fun discard() {
         val session = _session.value
         val machine = recorder
-        if (session == null || machine == null || ending) { if (session == null) stopSelf(); return }
-        ending = true
+        if (session == null || machine == null || ending) { leave(); return }
+        ending = true; finishing++
         letGoOfPhone()
         val writer = live; live = null
         saving.launch {
@@ -256,8 +269,8 @@ class AudioRecordingService : Service() {
             repository.deleteJob(session.jobId, listOf(filesDir))
             withContext(Dispatchers.Main) {
                 clearState()
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                finishing--
+                leave()
             }
         }
     }
@@ -373,7 +386,7 @@ class AudioRecordingService : Service() {
     }
 
     /** 지금 하는 녹음 하나. */
-    class Session(val jobId: String, val title: String, val topic: String, val file: File)
+    class Session(val jobId: String, @Volatile var title: String, val topic: String, val file: File)
 
     enum class Trouble { MIC_LOST, SILENCED }
     enum class StartFailure { MIC_UNAVAILABLE, NO_SPACE }

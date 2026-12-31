@@ -47,6 +47,15 @@ class RecordingTest {
     }
 
     @Test
+    fun movedFileOpensAndHoldsEveryFrame() {
+        val source = record("move_test.aac", 6); val target = File(context.filesDir, "move_test.m4a")
+        val seconds = RecordingFinisher.remux(source, target)
+        assertEquals(6.0, seconds!!, 0.3)
+        assertEquals(seconds, RecordingFinisher.length(target) ?: -1.0, 0.1)
+        source.delete(); target.delete()
+    }
+
+    @Test
     fun recordingCutInTheMiddleOfAFrameKeepsEverythingBefore() {
         val source = record("cut_test.aac", 20)
         RandomAccessFile(source, "rw").use { it.setLength(source.length() / 2 + 3) }
